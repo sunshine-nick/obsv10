@@ -1,0 +1,64 @@
+// CORE V10 browser connection/LL service. About owns the primary connection.
+(function(){
+"use strict";
+let engine, ll, assemble, rootCID="", rootURL="", inventory=new Map();
+const listeners=new Set();
+function notify(){for(const fn of listeners)try{fn();}catch(e){console.error(e);}}
+function reset(){ll.clear();inventory.clear();rootCID="";assemble=NEXUS_WIRE.createREGAssembler();}
+function configure(events){
+ engine=events;
+ ll=NEXUS_LL.createLiveList({observer:true,monotonic:()=>performance.now(),onChange:notify});
+ assemble=NEXUS_WIRE.createREGAssembler();
+ events.on("heartbeat",msg=>{
+  const result=ll.observe(msg);
+  if(result.release&&(rootCID===msg.cid||["HIRS","HERMES"].includes(String(msg.type).toUpperCase())||(!rootCID&&["S3","JANUS"].includes(String(msg.type).toUpperCase())&&msg.ip===new URL(rootURL).hostname))){
+   // A direct Janus is a valid primary; Hermes snapshots identify its own CID.
+   rootCID=msg.cid;
+   if(OBS_WS.send(JSON.stringify({event:"release",cid:msg.cid,data:{cid:msg.cid}})))ll.releaseSent(msg.cid);
+  }
+  notify();
+ });
+ OBS_WS.subscribe(e=>{
+  if(e.kind==="state"){
+   if(e.state==="connecting"||e.state==="disconnected"||e.state==="retrying"){reset();rootURL=e.url;}
+   notify();return;
+  }
+  if(e.kind!=="message"||!e.message)return;
+  let m=e.message;
+  if(!["inventory.reset","inventory.entry","inventory.end","ll.entry"].includes(m.event))return;
+  try{m=assemble(m);if(!m)return;}catch(err){console.error("LL transfer",err);return;}
+  if(m.event==="inventory.reset")inventory.clear();
+  if(m.event==="inventory.entry"&&m.data)inventory.set(m.data.cid||m.data.id,m.data);
+  if(m.event==="ll.entry"&&m.data){
+   if(["HIRS","HERMES"].includes(String(m.data.type).toUpperCase()))rootCID=m.data.cid;
+   ll.seed(m.data);
+  }
+  notify();
+ });
+ events.every("browser.ll.tick",1000,()=>ll.tick(),null);
+}
+function rows(){
+ const map=new Map();
+ for(const r of inventory.values())if(r.cid)map.set(r.cid,{...r});
+ for(const r of ll.snapshot())map.set(r.cid,{...map.get(r.cid),...r});
+ return [...map.values()].sort((a,b)=>String(a.name||a.id||a.cid).localeCompare(String(b.name||b.id||b.cid)));
+}
+function servers(){
+ if(OBS_WS.state().state!=="connected")return [];
+ return rows().flatMap(r=>{
+  const type=String(r.type||"").toUpperCase(),hermes=type==="HIRS"||type==="HERMES",janus=type==="S3"||type==="JANUS";
+  const ip=r.ip||r.address;
+  if((!hermes&&!janus)||!ip||r.health==="lost"||r.verification==="duplicate CID"||r.enabled===false||r.accepted===false)return [];
+  let url;
+  try{const host=ip.includes(":")?"["+ip+"]":ip;url=r.cid===rootCID?rootURL:new URL("ws://"+host+(hermes?":8081":":80/ws")).href;}catch(_){return [];}
+  return [{...r,url,mode:hermes?"hermes":"janus"}];
+ });
+}
+function connect(url){
+ const endpoint=new URL(url.trim());
+ if(!["ws:","wss:"].includes(endpoint.protocol)||!endpoint.hostname)throw Error("WebSocket URL required");
+ rootURL=endpoint.href;
+ engine.emit("obs.ws.command",{action:"connect",url:rootURL,target:"Primary",reconnect:true});
+}
+globalThis.CORE_CONNECTION=Object.freeze({configure,connect,disconnect:()=>engine.emit("obs.ws.command",{action:"disconnect"}),state:()=>OBS_WS.state(),rows,servers,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);}});
+})();

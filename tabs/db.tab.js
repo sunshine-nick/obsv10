@@ -14,8 +14,8 @@ panel.innerHTML=`<style>
 .dbv10 .edit{display:flex;flex-direction:column;gap:6px;min-height:0}
 .dbv10 textarea{flex:1;resize:none;font-family:monospace;font-size:var(--fs_mono)}
 .core-tree-menu{position:fixed;z-index:20;background:#222;padding:5px}.core-tree-menu button{display:block}
-</style><div class="dbv10"><div class="bar"><select class="mode"><option value="janus">Janus V10</option><option value="hermes">Hermes V9</option></select><input class="url" size="38" placeholder="ws://server:8081/ws"><button data-op="connect">Connect</button><button data-op="refresh">Refresh index</button><span class="count"></span></div><div class="work"><div class="tree"></div><div class="edit"><div class="bar"><button data-op="new">New</button><button data-op="save">Save</button><button data-op="delete">Delete</button><button data-op="reload">Reload document</button><button data-op="unload">Unload</button></div><input class="id" placeholder="/path/document"><textarea spellcheck="false" placeholder="Select a document"></textarea></div></div><div class="status">Not connected</div></div>`;
-const q=s=>panel.querySelector(s),editor=q("textarea"),idBox=q(".id"),mode=q(".mode"),url=q(".url");
+</style><div class="dbv10"><div class="bar"><select class="server" aria-label="Known FFDB server"></select><button data-op="connect">Connect</button><button data-op="refresh">Refresh index</button><span class="count"></span></div><div class="work"><div class="tree"></div><div class="edit"><div class="bar"><button data-op="new">New</button><button data-op="save">Save</button><button data-op="delete">Delete</button><button data-op="reload">Reload document</button><button data-op="unload">Unload</button></div><input class="id" placeholder="/path/document"><textarea spellcheck="false" placeholder="Select a document"></textarea></div></div><div class="status">Not connected</div></div>`;
+const q=s=>panel.querySelector(s),editor=q("textarea"),idBox=q(".id"),server=q(".server");
 let client=null,unsubscribe=null,selected=null,baseline="",busy=false;
 const status=s=>q(".status").textContent=s;
 const dirty=()=>editor.value!==baseline;
@@ -25,16 +25,23 @@ function draw(){const ids=client.ids();tree.render(ids.map(id=>({id,title:id.spl
 const tree=IRIS_TREE.create({host:q(".tree"),root:"/",rootLabel:"FFDB",onSelect:item=>{if(item.inferred||item.type==="root")return;run(()=>select(item.id));}});
 async function select(id,refresh=false){if(!guard())return;const start=performance.now();const doc=await client.get(id,refresh);selected=id;idBox.value=id;editor.value=baseline=JSON.stringify(doc,null,2);tree.patch({selected:id});status("Loaded "+id+" in "+Math.round(performance.now()-start)+" ms");}
 async function run(fn){if(busy)return;busy=true;try{await fn();}catch(e){status(String(e.message||e));}finally{busy=false;}}
-try{mode.value=localStorage.getItem("obsv10.mode")||"janus";url.value=localStorage.getItem("obsv10.url."+mode.value)||"";}catch(_){}
-mode.onchange=()=>{try{url.value=localStorage.getItem("obsv10.url."+mode.value)||"";}catch(_){}};
+let activeTarget=null;
+function refreshServers(){
+ const previous=server.value,targets=CORE_CONNECTION.servers();
+ server.replaceChildren();
+ const empty=document.createElement("option");empty.value="";empty.textContent="Select a known server";server.append(empty);
+ for(const target of targets){const option=document.createElement("option");option.value=target.cid;option.textContent=(target.name||target.id||target.cid)+" · "+(target.ip||target.address);server.append(option);}
+ server.value=targets.some(t=>t.cid===previous)?previous:"";
+ if(activeTarget&&!targets.some(t=>t.cid===activeTarget.cid&&t.url===activeTarget.url)){unsubscribe?.();client=null;activeTarget=null;status("Server no longer available from Live List; reconnect to continue");}
+}
+CORE_CONNECTION.subscribe(refreshServers);refreshServers();
 panel.querySelectorAll("[data-op]").forEach(b=>b.onclick=()=>run(async()=>{
  const op=b.dataset.op;
  if(op==="connect"){
   if(!guard())return;
-  const endpoint=new URL(url.value);if(!["ws:","wss:"].includes(endpoint.protocol))throw Error("WebSocket URL required");
-  unsubscribe?.();clear();client=CORE_FFDB.open(endpoint.href,mode.value);
+  const target=CORE_CONNECTION.servers().find(t=>t.cid===server.value);if(!target)throw Error("Select a known server from About Live List");
+  unsubscribe?.();clear();activeTarget=target;client=CORE_FFDB.open(target.url,target.mode);
   unsubscribe=client.subscribe(e=>{if(e.type==="index"||e.type==="put"||e.type==="del")draw();else tree.markLoaded(e.id,client.loaded(e.id));});
-  try{localStorage.setItem("obsv10.mode",mode.value);localStorage.setItem("obsv10.url."+mode.value,url.value);}catch(_){}
   const t=performance.now();await client.index();draw();status("Index loaded in "+Math.round(performance.now()-t)+" ms; no documents fetched");return;
  }
  if(!client)throw Error("Connect first");

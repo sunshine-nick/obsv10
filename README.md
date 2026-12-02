@@ -1,7 +1,3 @@
 # OBS V10
 
-DB-only qualification of CORE V10 FFDB.
-
-Open `index.html` directly from the local filesystem. No HTTP loader or Node.js is required. Select Janus V10 and enter its WebSocket endpoint, then Connect. Hermes V9 mode uses legacy list and direct JSON writes.
-
-No automatic document or RTDB history requests. Refresh index and reload document are explicit. Cache is per server and shared across applets. The FFDB transport derives from cCNotes but is maintained in canonical Janus CORE V10, with no runtime dependency on cCNotes. Target protocol is selected explicitly.
+Open index.html from the filesystem. About owns the primary Hermes or Janus connection and Live List. Enter the primary WebSocket URL and connect. Database offers only known FFDB-capable servers from the Live List; select one and Connect to load its index. No automatic document or history reads. Browser CORE is maintained in Janus; cCNotes and V9 remain independent.
