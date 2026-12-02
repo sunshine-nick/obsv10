@@ -1,0 +1,9 @@
+{
+  "_id": "/Config/janus/Operation/live_list",
+  "meta": {
+    "mtype": "config",
+    "title": "live_list"
+  },
+  "remote_slots": 0,
+  "devices": []
+}

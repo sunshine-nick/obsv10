@@ -124,40 +124,14 @@ async function transfer(from,to){
  if(to.primary&&selected&&mapping.some(m=>m.out===selected))await view(middle,selected);
  status("Copied "+done+" document(s) to "+target);
 }
-function uploadDocs(data){
- let docs;
- if(Array.isArray(data))docs=data;
- else if(Array.isArray(data?.docs))docs=data.docs;
- else if(Array.isArray(data?.sections))docs=data.sections.flatMap(section=>section.docs||[]);
- else if(data&&typeof data._id==="string")docs=[data];
- else throw Error("Expected an FFDB document, document array or backup");
- const seen=new Set();
- for(const doc of docs){
-  if(!doc||typeof doc!=="object"||Array.isArray(doc)||!validPath(doc._id)||doc._id==="/"||/[\\\\\x00:]/.test(doc._id))throw Error("Invalid FFDB document ID");
-  if(seen.has(doc._id))throw Error("Duplicate ID: "+doc._id);
-  seen.add(doc._id);
- }
- if(!docs.length)throw Error("No documents in file");
- return docs;
-}
 async function upload(file){
- const c=need(middle),target=middle.target;
- const docs=uploadDocs(JSON.parse(await file.text()));
- if(middle.client!==c)throw Error("Server disconnected");
+ const doc=JSON.parse(await file.text());
+ if(!doc||typeof doc!=="object"||Array.isArray(doc)||!validPath(doc._id)||doc._id==="/"||/[\\\x00:]/.test(doc._id))throw Error("Select one JSON document with a valid _id");
  if(!guard())return;
- const ids=new Set(c.ids()),overwrites=docs.filter(doc=>ids.has(doc._id)).length;
- if(!confirm("Upload "+docs.length+" document(s) to "+(target.name||target.cid)+" ("+target.url+") using their _id paths?"+(overwrites?"\nOverwrite "+overwrites+" existing document(s).":"")))return;
- if(dirty())clear();
- let done=0;
- try{
-  for(const doc of docs){
-   if(middle.client!==c)throw Error("Server disconnected");
-   status("Uploading "+(done+1)+"/"+docs.length+" "+doc._id);
-   await c.put(doc._id,doc);done++;
-  }
- }catch(e){throw Error("Uploaded "+done+"/"+docs.length+"; stopped: "+(e.message||e));}
- if(selected&&docs.some(doc=>doc._id===selected))await view(middle,selected);
- status("Uploaded "+done+" document(s) from "+file.name);
+ clear();
+ idBox.value=doc._id;
+ editor.value=JSON.stringify(doc,null,2);
+ status("Loaded "+file.name+" into editor — not saved");
 }
 q(".db-file").addEventListener("change",event=>{
  const file=event.target.files[0];event.target.value="";
@@ -169,7 +143,7 @@ panel.querySelectorAll("[data-op]").forEach(b=>b.onclick=()=>run(async()=>{
  if(op==="toggle"){const open=left.host.hidden;left.host.hidden=!open;q(".work").classList.toggle("transfer-open",open);q('[data-op="copy-right"]').hidden=!open;b.textContent=open?"Hide target panel":"Show target panel";return;}
  if(op==="left-connect")return connect(left);
  if(op==="connect")return connect(middle);
- if(op==="upload"){need(middle);q(".db-file").click();return;}
+ if(op==="upload"){q(".db-file").click();return;}
  if(op==="copy-right")return transfer(middle,left);
  if(op==="left-refresh"){await need(left).index(true);return;}
  const c=need(middle);

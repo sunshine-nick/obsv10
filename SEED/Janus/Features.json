@@ -1,0 +1,27 @@
+{
+  "_id": "/Config/janus/Features",
+  "meta": {
+    "mtype": "config",
+    "title": "Features"
+  },
+  "platform": true,
+  "IOdrivers": false,
+  "scheduler": true,
+  "configuration": false,
+  "console": true,
+  "rtdb": true,
+  "ffdb": true,
+  "network": true,
+  "halow": false,
+  "sensors": false,
+  "io": false,
+  "time": true,
+  "tcp": false,
+  "udp": false,
+  "ws": true,
+  "http": true,
+  "live_list": true,
+  "metrics": true,
+  "performance": false,
+  "app_start": false
+}

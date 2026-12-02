@@ -1,0 +1,10 @@
+{
+  "_id": "/Config/janus/Operation/rtdb",
+  "meta": {
+    "mtype": "config",
+    "title": "rtdb"
+  },
+  "history_size": 10080,
+  "decimation": 6,
+  "flush_samples": 20
+}

@@ -1,0 +1,20 @@
+{
+  "_id": "/Config/janus/Operation/REG",
+  "meta": {
+    "mtype": "config",
+    "title": "REG"
+  },
+  "tick_ms": 15,
+  "clock_sync_ms": 30000,
+  "ntp_retry_ms": 10000,
+  "ntp_repeat_ms": 3600000,
+  "console_poll_ms": 100,
+  "sensor_sample_ms": 10000,
+  "oled_refresh_ms": 4000,
+  "tx_timebase_ms": 1000,
+  "tx_spacing_ms": 200,
+  "history_size": 5,
+  "heartbeat_startup_ms": 5000,
+  "heartbeat_normal_ms": 60000,
+  "network_status_ms": 2000
+}

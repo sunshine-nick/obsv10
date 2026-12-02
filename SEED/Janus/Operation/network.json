@@ -1,0 +1,16 @@
+{
+  "_id": "/Config/janus/Operation/network",
+  "meta": {
+    "mtype": "config",
+    "title": "network"
+  },
+  "iris_ip": "0.0.0.0",
+  "iris_port": 30087,
+  "ntp_ip": "162.159.200.1",
+  "local_port": 30088,
+  "ws_port": 80,
+  "ws_redirect_port": 8082,
+  "ws_path": "/ws",
+  "ws_max_clients": 2,
+  "ws_rx_bytes": 1048576
+}

@@ -1,0 +1,8 @@
+{
+  "_id": "/Config/janus/Operation/time",
+  "meta": {
+    "mtype": "config",
+    "title": "time"
+  },
+  "utc_offset_minutes": 120
+}

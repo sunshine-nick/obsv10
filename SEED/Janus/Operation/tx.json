@@ -1,0 +1,17 @@
+{
+  "_id": "/Config/janus/Operation/tx",
+  "meta": {
+    "mtype": "config",
+    "title": "tx"
+  },
+  "groups": [
+    {
+      "name": "standard",
+      "period_ms": 10000,
+      "mids": [
+        "bmp280",
+        "aht20"
+      ]
+    }
+  ]
+}
