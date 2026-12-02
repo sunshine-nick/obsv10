@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>capioCOR OBS V10</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script src ="./require.js"></script>
+  <style>
+    :root{
+      /* UI tuning knobs (set by JS) */
+      --fs: 14px;
+
+      /* Theme colors (defaults; JS will adjust) */
+      --fs_header: 14px;   /* header/title/buttons */
+      --fs_panel:  14px;   /* tab panel text */
+      --fs_mono:   12px;   /* log areas */
+
+      --bg:#0e0e10;       /* page background (less black) */
+      --bg2:#121214;      /* surfaces (tab bar region etc.) */
+      --muted:#1c1c20;    /* cards/buttons default */
+      --hover:#17171b;
+      --active:#1e1e24;
+
+      --text:#ffffff;     /* ALL text white */
+      --text2:#ffffff;
+
+      --border:#232327;
+
+      /* burnt orange accents */
+      --acc:   #9f3f0c;   /* normal: dark burnt orange */
+      --acc2:  #c45112;   /* hover: warm orange */
+      --acc3:  #ff7a1a;   /* active: bright, glowing orange */
+    }
+
+    *{ box-sizing: border-box; }
+
+	html,body{
+	  height:100%;
+	  margin:0;
+	  background:var(--bg);
+	  color:var(--text);
+	  font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+	  font-size: 14px;          /* fixed base so tabs don't scale */
+	  line-height: 1.4;
+	}
+
+
+
+    /* Layout */
+    .app{
+      display:grid;
+      grid-template-rows: 51px 1fr;
+      grid-template-columns: 180px minmax(0,1fr);
+      grid-template-areas:
+        "header header"
+        "sidebar main";
+      height:100%;
+    }
+
+    header.app-header{
+      grid-area: header;
+      font-size: var(--fs_header);
+      display:flex; align-items:center; justify-content:space-between;
+      padding:0 12px; background:var(--bg2); border-bottom:3px solid var(--border);
+    }
+    
+    header .title{
+      font-weight:800;
+      font-size:1.2em;
+      letter-spacing:0.6px;
+      color: var(--acc2);
+    }
+
+    header .actions .btn{
+      padding:6px 10px;
+      border-radius:8px;
+      border:1px solid transparent;
+      background:var(--acc);
+      color:#fff;
+      cursor:pointer;
+      display:flex; 
+      gap:8px; 
+      align-items:center;
+    }
+
+    header .actions .btn:hover{
+      background:var(--acc2);
+    }
+
+    header .actions .btn:active{
+      background:var(--acc3);
+    }
+
+
+
+    aside.sidebar{
+      grid-area: sidebar;
+      border-right:1px solid var(--border);
+      background:var(--bg2);
+      display:flex; flex-direction:column; gap:8px;
+      padding:10px;
+      overflow:auto;
+    }
+    .tablist{ display:flex; flex-direction:column; gap:6px; }
+
+    /* Tab buttons */
+    .tab-btn{
+       width:100%;
+       font-size: 14px; 
+       text-align:left;
+       padding:8px 10px;
+       background:var(--acc);
+       border:1px solid transparent;
+       color:#fff;
+       border-radius:10px;
+       cursor:pointer;
+    }
+
+    .tab-btn:hover{
+       background:var(--acc2);
+    }
+
+    .tab-btn.active{
+       background:var(--acc3);
+       color:#fff;
+       box-shadow:
+       inset 0 0 0 2px rgba(255,255,255,0.25),
+       0 0 6px rgba(255,122,26,0.35);
+    }
+
+
+    /* Main area & tab panels */
+    main.content{
+	  grid-area: main;
+	  position:relative;
+	  overflow:hidden;   /* KEY: outer content must not scroll */
+	  height:100%;
+	  min-height:0;
+	}
+
+	#tabcontent{
+	  height:100%;
+	  min-height:0;
+	}
+
+	.tab-panel.active{
+	  height:100%;
+	  min-height:0;
+	  overflow:hidden;   /* KEY: active tab can't scroll its parent */
+	}
+
+
+    /* Subtle scrollbars (optional) */
+    ::-webkit-scrollbar{ height:12px; width:12px; }
+    ::-webkit-scrollbar-thumb{ background:#2a2a2f; border-radius:10px; }
+    ::-webkit-scrollbar-thumb:hover{ background:#3a3a42; }
+    ::-webkit-scrollbar-corner{ background:transparent; }
+    
+    header.app-header{
+      display:flex;
+      flex-direction:row;
+      align-items:center;
+      justify-content:space-between;
+      height:51px;              /* matches your grid row */
+      gap:12px;
+      padding:0 12px;
+    }
+
+    header.app-header .actions{
+      display:flex;
+      flex-direction:row;       /* force horizontal */
+      align-items:center;
+      gap:8px;
+      white-space:nowrap;       /* prevent weird wrapping */
+    }
+
+    header.app-header .actions .btn{
+      display:inline-flex;      /* keep button contents aligned */
+      align-items:center;
+      justify-content:center;
+      line-height:1;            /* stops “tall” buttons */
+    }
+
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="app-header">
+      <div class="title">capioCOR OBS V10 : Control surface for distributed systems</div>
+      <div class="actions">
+        <button class="btn" id="contrast-btn" title="Increase contrast (Shift-click to decrease)">Contrast</button>
+        <button class="btn" id="font-btn" title="Increase font size (Shift-click to decrease)">Font</button>
+        <button class="btn" id="reload-btn" title="Reload page">Reload</button>
+      </div>
+    </header>
+
+    <aside class="sidebar">
+      <div style="font-weight:600; color:var(--text2); margin:2px 2px 6px;">Tabs</div>
+      <div id="tablist" class="tablist"></div>
+    </aside>
+
+    <main class="content">
+      <div id="tabcontent"></div>
+    </main>
+  </div>
+
+  <script>
+  // ---------------- Minimal vertical tab engine ----------------
+  (function(){
+    const $list = document.getElementById('tablist');
+    const $content = document.getElementById('tabcontent');
+
+    const state = {
+      order: [],                 // ['about','db',...]
+      map: Object.create(null),  // id -> { btn, panel, title }
+      active: null
+    };
+    let enabled = null;
+
+    function activate(id){
+      if (!state.map[id] || (enabled && !enabled.has(id))) return;
+      // buttons
+      for (const k of state.order){
+        const it = state.map[k];
+        it.btn.classList.toggle('active', k === id);
+      }
+      // panels
+      for (const k of state.order){
+        const it = state.map[k];
+        if (k === id){
+          it.panel.classList.add('active');
+          it.panel.style.display = 'block';
+        } else {
+          it.panel.classList.remove('active');
+          it.panel.style.display = 'none';
+        }
+      }
+      state.active = id;
+    }
+
+    // Public API: create or get a tab panel
+    window.inittab = function(id, title){
+      if (state.map[id]) return state.map[id].panel;
+
+      // button
+      const btn = document.createElement('button');
+      btn.className = 'tab-btn';
+      btn.textContent = title || id;
+      btn.type = 'button';
+      btn.addEventListener('click', () => activate(id));
+      $list.appendChild(btn);
+
+      // panel
+      const panel = document.createElement('div');
+      panel.className = 'tab-panel';
+      panel.dataset.tab = id;
+      $content.appendChild(panel);
+
+      // store
+      state.map[id] = { btn, panel, title: (title || id) };
+      state.order.push(id);
+      if (enabled && !enabled.has(id)) { btn.hidden = true; panel.style.display = 'none'; }
+
+      // auto-activate first tab
+      if (!state.active) activate(id);
+
+      return panel;
+    };
+
+    // optional external control
+    window.activateTab = activate;
+    // Keep existing panels and handlers alive when switching the visible set.
+    window.setEnabledTabs = function(ids) {
+      enabled = new Set(['about', ...ids]);
+      for (const id of state.order) {
+        const item = state.map[id];
+        item.btn.hidden = !enabled.has(id);
+        if (!enabled.has(id)) item.panel.style.display = 'none';
+      }
+      activate(enabled.has(state.active) ? state.active : 'about');
+    };
+  })();
+
+  // Reload
+  document.getElementById('reload-btn').onclick = ()=>location.reload();
+
+  // ---------------- UI tuning: contrast + font size ----------------
+  (function(){
+    const LS_CONTRAST = 'ui_contrast_level'; // 0..5
+    const LS_FONT     = 'ui_font_level';     // 0..4
+
+    // Contrast levels: increase separation between bg / sidebar(bg2) / cards(mut)
+ const contrastLevels = [
+  // level 0: subtle
+  { bg:'#161618', bg2:'#101012', muted:'#070708', hover:'#0b0b0c', active:'#0f0f12', border:'#2a2a30' },
+  // level 1
+  { bg:'#141416', bg2:'#0f0f11', muted:'#050506', hover:'#0a0a0b', active:'#0f0f13', border:'#303038' },
+  // level 2 (default)
+  { bg:'#121214', bg2:'#0e0e10', muted:'#030304', hover:'#09090a', active:'#0f0f14', border:'#3a3a45' },
+  // level 3
+  { bg:'#101012', bg2:'#0c0c0e', muted:'#020203', hover:'#080809', active:'#101018', border:'#444455' },
+  // level 4
+  { bg:'#0e0e10', bg2:'#0a0a0c', muted:'#010101', hover:'#070708', active:'#10101a', border:'#50506a' },
+  // level 5: max separation
+  { bg:'#0c0c0e', bg2:'#08080a', muted:'#000000', hover:'#060607', active:'#11111c', border:'#606080' },
+];
+
+
+    const fontSizes = ['14px','15px','16px','18px','20px'];
+
+    function clamp(n, lo, hi){ return Math.max(lo, Math.min(hi, n)); }
+
+    function loadInt(key, def){
+      try{
+        const v = parseInt(localStorage.getItem(key), 10);
+        return Number.isFinite(v) ? v : def;
+      }catch{ return def; }
+    }
+
+    function saveInt(key, v){
+      try{ localStorage.setItem(key, String(v)); }catch{}
+    }
+
+    function applyUI(contrastLevel, fontLevel){
+      contrastLevel = clamp(contrastLevel, 0, contrastLevels.length - 1);
+      fontLevel = clamp(fontLevel, 0, fontSizes.length - 1);
+
+      const c = contrastLevels[contrastLevel];
+      const root = document.documentElement.style;
+
+      root.setProperty('--fs_header', fontSizes[fontLevel]);
+      root.setProperty('--fs_panel',  fontSizes[fontLevel]);
+// monospace slightly smaller than panel text
+      const mono = (fontLevel <= 1) ? '12px' :
+             (fontLevel === 2) ? '13px' :
+             (fontLevel === 3) ? '14px' : '15px';
+      root.setProperty('--fs_mono', mono);
+
+      root.setProperty('--bg', c.bg);
+      root.setProperty('--bg2', c.bg2);
+      root.setProperty('--muted', c.muted);
+      root.setProperty('--hover', c.hover);
+      root.setProperty('--active', c.active);
+      root.setProperty('--border', c.border);
+
+      // burnt orange accents + all white text
+      // keep palette from :root (don't overwrite user-tuned colors here)
+      root.setProperty('--text', '#ffffff');
+      root.setProperty('--text2', '#ffffff');
+
+
+      root.setProperty('--fs', fontSizes[fontLevel]);
+
+      // Show current setting on buttons
+      const cbtn = document.getElementById('contrast-btn');
+      const fbtn = document.getElementById('font-btn');
+      if (cbtn) cbtn.textContent = `Contrast ${contrastLevel}`;
+      if (fbtn) fbtn.textContent = `Font ${fontSizes[fontLevel]}`;
+
+    }
+
+    let contrastLevel = loadInt(LS_CONTRAST, 2);
+    let fontLevel     = loadInt(LS_FONT, 2);
+
+    applyUI(contrastLevel, fontLevel);
+
+    // Shift-click decreases; normal click increases.
+    document.getElementById('contrast-btn')?.addEventListener('click', (ev)=>{
+      contrastLevel += ev.shiftKey ? -1 : 1;
+      contrastLevel = clamp(contrastLevel, 0, contrastLevels.length - 1);
+      saveInt(LS_CONTRAST, contrastLevel);
+      applyUI(contrastLevel, fontLevel);
+    });
+
+    document.getElementById('font-btn')?.addEventListener('click', (ev)=>{
+      fontLevel += ev.shiftKey ? -1 : 1;
+      fontLevel = clamp(fontLevel, 0, fontSizes.length - 1);
+      saveInt(LS_FONT, fontLevel);
+      applyUI(contrastLevel, fontLevel);
+    });
+  })();
+  </script>
+
+  <script src="./index.js"></script>
+</body>
+</html>
