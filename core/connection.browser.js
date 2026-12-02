@@ -37,11 +37,14 @@ function configure(events){
  });
  events.every("browser.ll.tick",1000,()=>ll.tick(),null);
 }
+function sorted(rows){
+ return rows.sort((a,b)=>String(a.name||a.id||a.cid).localeCompare(String(b.name||b.id||b.cid)));
+}
+function expected(){
+ return sorted([...inventory.values()].map(r=>({...r})));
+}
 function rows(){
- const map=new Map();
- for(const r of inventory.values())if(r.cid)map.set(r.cid,{...r});
- for(const r of ll.snapshot())map.set(r.cid,{...map.get(r.cid),...r});
- return [...map.values()].sort((a,b)=>String(a.name||a.id||a.cid).localeCompare(String(b.name||b.id||b.cid)));
+ return sorted(ll.snapshot().map(r=>({...r})));
 }
 function servers(){
  if(OBS_WS.state().state!=="connected")return [];
@@ -60,5 +63,5 @@ function connect(url){
  rootURL=endpoint.href;
  engine.emit("obs.ws.command",{action:"connect",url:rootURL,target:"Primary",reconnect:true});
 }
-globalThis.CORE_CONNECTION=Object.freeze({configure,connect,disconnect:()=>engine.emit("obs.ws.command",{action:"disconnect"}),state:()=>OBS_WS.state(),rows,servers,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);}});
+globalThis.CORE_CONNECTION=Object.freeze({configure,connect,disconnect:()=>engine.emit("obs.ws.command",{action:"disconnect"}),state:()=>OBS_WS.state(),rows,expected,servers,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);}});
 })();
