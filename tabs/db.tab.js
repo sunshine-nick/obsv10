@@ -22,7 +22,7 @@ panel.innerHTML=`<style>
 .dbv10 .pane select{width:100%;min-width:0}
 .dbv10 .path{overflow-wrap:anywhere;font-size:0.85em}
 .dbv10 .tree .core-tree-root{font-weight:bold}
-</style><div class="dbv10"><div class="bar"><button data-op="toggle">Show target panel</button><button data-op="copy-right" hidden>Copy →</button><button data-op="copy-left" hidden>← Copy</button><span class="status">Not connected</span></div><div class="work"><div class="pane primary"><strong>Source</strong><select class="server"></select><div class="bar"><button data-op="connect">Connect</button><button data-op="refresh">Refresh</button><span class="count"></span></div><div class="path">/</div><div class="tree"></div></div><div class="edit"><div class="bar"><button data-op="new">New</button><button data-op="save">Save</button><button data-op="delete">Delete</button><button data-op="reload">Reload document</button><button data-op="unload">Unload</button></div><input class="id" placeholder="/path/document"><textarea spellcheck="false" placeholder="Select a document in Source"></textarea></div><div class="pane transfer" hidden><strong>Target</strong><select class="server"></select><div class="bar"><button data-op="left-connect">Connect</button><button data-op="left-refresh">Refresh</button><span class="count"></span></div><div class="path">/</div><div class="tree"></div></div></div></div>`;
+</style><div class="dbv10"><div class="bar"><button data-op="toggle">Show target panel</button><button data-op="copy-right" hidden>Copy →</button><span class="status">Not connected</span></div><div class="work"><div class="pane primary"><strong>Source</strong><select class="server"></select><div class="bar"><button data-op="connect">Connect</button><button data-op="refresh">Refresh</button><span class="count"></span></div><div class="path">/</div><div class="tree"></div></div><div class="edit"><div class="bar"><button data-op="new">New</button><button data-op="save">Save</button><button data-op="delete">Delete</button><button data-op="reload">Reload document</button><button data-op="unload">Unload</button></div><input class="id" placeholder="/path/document"><textarea spellcheck="false" placeholder="Select a document in Source"></textarea></div><div class="pane transfer" hidden><strong>Target</strong><select class="server"></select><div class="bar"><button data-op="left-connect">Connect</button><button data-op="left-refresh">Refresh</button><span class="count"></span></div><div class="path">/</div><div class="tree"></div></div></div></div>`;
 const q=s=>panel.querySelector(s),editor=q("textarea"),idBox=q(".id");
 let selected=null,baseline="",busy=false;
 const status=s=>q(".status").textContent=s;
@@ -127,11 +127,10 @@ async function transfer(from,to){
 CORE_CONNECTION.subscribe(refreshServers);refreshServers();draw(left);draw(middle);
 panel.querySelectorAll("[data-op]").forEach(b=>b.onclick=()=>run(async()=>{
  const op=b.dataset.op;
- if(op==="toggle"){const open=left.host.hidden;left.host.hidden=!open;q(".work").classList.toggle("transfer-open",open);q('[data-op="copy-right"]').hidden=!open;q('[data-op="copy-left"]').hidden=!open;b.textContent=open?"Hide target panel":"Show target panel";return;}
+ if(op==="toggle"){const open=left.host.hidden;left.host.hidden=!open;q(".work").classList.toggle("transfer-open",open);q('[data-op="copy-right"]').hidden=!open;b.textContent=open?"Hide target panel":"Show target panel";return;}
  if(op==="left-connect")return connect(left);
  if(op==="connect")return connect(middle);
  if(op==="copy-right")return transfer(middle,left);
- if(op==="copy-left")return transfer(left,middle);
  if(op==="left-refresh"){await need(left).index(true);return;}
  const c=need(middle);
  if(op==="refresh"){await c.index(true);draw(middle);status("Index refreshed");}
