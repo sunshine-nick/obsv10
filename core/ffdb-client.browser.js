@@ -5,7 +5,7 @@ const servers=new Map();
 function open(url,mode="janus"){
  const key=mode+"|"+url;
  if(servers.has(key))return servers.get(key);
- const wire=CORE_FFDB_TRANSPORT.create(url,{streamPut:mode==="janus"});
+ const wire=CORE_FFDB_TRANSPORT.create(url,{streamPut:false});
  const ids=new Set(),docs=new Map(),pending=new Map(),listeners=new Set();
  let indexed=false,indexJob=null;
  function emit(type,id){for(const fn of listeners)try{fn({type,id});}catch(e){console.error(e);}}
