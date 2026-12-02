@@ -22,7 +22,7 @@ panel.innerHTML=`<style>
 .dbv10 .pane select{width:100%;min-width:0}
 .dbv10 .path{overflow-wrap:anywhere;font-size:0.85em}
 .dbv10 .tree .core-tree-root{font-weight:bold}
-</style><div class="dbv10"><div class="bar"><button data-op="toggle">Show target panel</button><button data-op="copy-right" hidden>Copy →</button><span class="status">Not connected</span></div><div class="work"><div class="pane primary"><strong>Source</strong><select class="server"></select><div class="bar"><button data-op="connect">Connect</button><button data-op="refresh">Refresh</button><span class="count"></span></div><div class="path">/</div><div class="tree"></div></div><div class="edit"><div class="bar"><button data-op="new">New</button><button data-op="save">Save</button><button data-op="delete">Delete</button><button data-op="reload">Reload document</button><button data-op="unload">Unload</button></div><input class="id" placeholder="/path/document"><textarea spellcheck="false" placeholder="Select a document in Source"></textarea></div><div class="pane transfer" hidden><strong>Target</strong><select class="server"></select><div class="bar"><button data-op="left-connect">Connect</button><button data-op="left-refresh">Refresh</button><span class="count"></span></div><div class="path">/</div><div class="tree"></div></div></div></div>`;
+</style><div class="dbv10"><div class="bar"><button data-op="toggle">Show target panel</button><button data-op="copy-right" hidden>Copy →</button><span class="status">Not connected</span></div><div class="work"><div class="pane primary"><strong>Source</strong><select class="server"></select><div class="bar"><button data-op="connect">Connect</button><button data-op="refresh">Refresh</button><button data-op="upload">Upload JSON</button><input class="db-file" type="file" accept=".json,application/json" hidden><span class="count"></span></div><div class="path">/</div><div class="tree"></div></div><div class="edit"><div class="bar"><button data-op="new">New</button><button data-op="save">Save</button><button data-op="delete">Delete</button><button data-op="reload">Reload document</button><button data-op="unload">Unload</button></div><input class="id" placeholder="/path/document"><textarea spellcheck="false" placeholder="Select a document in Source"></textarea></div><div class="pane transfer" hidden><strong>Target</strong><select class="server"></select><div class="bar"><button data-op="left-connect">Connect</button><button data-op="left-refresh">Refresh</button><span class="count"></span></div><div class="path">/</div><div class="tree"></div></div></div></div>`;
 const q=s=>panel.querySelector(s),editor=q("textarea"),idBox=q(".id");
 let selected=null,baseline="",busy=false;
 const status=s=>q(".status").textContent=s;
@@ -124,12 +124,52 @@ async function transfer(from,to){
  if(to.primary&&selected&&mapping.some(m=>m.out===selected))await view(middle,selected);
  status("Copied "+done+" document(s) to "+target);
 }
+function uploadDocs(data){
+ let docs;
+ if(Array.isArray(data))docs=data;
+ else if(Array.isArray(data?.docs))docs=data.docs;
+ else if(Array.isArray(data?.sections))docs=data.sections.flatMap(section=>section.docs||[]);
+ else if(data&&typeof data._id==="string")docs=[data];
+ else throw Error("Expected an FFDB document, document array or backup");
+ const seen=new Set();
+ for(const doc of docs){
+  if(!doc||typeof doc!=="object"||Array.isArray(doc)||!validPath(doc._id)||doc._id==="/"||/[\\\\\x00:]/.test(doc._id))throw Error("Invalid FFDB document ID");
+  if(seen.has(doc._id))throw Error("Duplicate ID: "+doc._id);
+  seen.add(doc._id);
+ }
+ if(!docs.length)throw Error("No documents in file");
+ return docs;
+}
+async function upload(file){
+ const c=need(middle),target=middle.target;
+ const docs=uploadDocs(JSON.parse(await file.text()));
+ if(middle.client!==c)throw Error("Server disconnected");
+ if(!guard())return;
+ const ids=new Set(c.ids()),overwrites=docs.filter(doc=>ids.has(doc._id)).length;
+ if(!confirm("Upload "+docs.length+" document(s) to "+(target.name||target.cid)+" ("+target.url+") using their _id paths?"+(overwrites?"\nOverwrite "+overwrites+" existing document(s).":"")))return;
+ if(dirty())clear();
+ let done=0;
+ try{
+  for(const doc of docs){
+   if(middle.client!==c)throw Error("Server disconnected");
+   status("Uploading "+(done+1)+"/"+docs.length+" "+doc._id);
+   await c.put(doc._id,doc);done++;
+  }
+ }catch(e){throw Error("Uploaded "+done+"/"+docs.length+"; stopped: "+(e.message||e));}
+ if(selected&&docs.some(doc=>doc._id===selected))await view(middle,selected);
+ status("Uploaded "+done+" document(s) from "+file.name);
+}
+q(".db-file").addEventListener("change",event=>{
+ const file=event.target.files[0];event.target.value="";
+ if(file)run(()=>upload(file));
+});
 CORE_CONNECTION.subscribe(refreshServers);refreshServers();draw(left);draw(middle);
 panel.querySelectorAll("[data-op]").forEach(b=>b.onclick=()=>run(async()=>{
  const op=b.dataset.op;
  if(op==="toggle"){const open=left.host.hidden;left.host.hidden=!open;q(".work").classList.toggle("transfer-open",open);q('[data-op="copy-right"]').hidden=!open;b.textContent=open?"Hide target panel":"Show target panel";return;}
  if(op==="left-connect")return connect(left);
  if(op==="connect")return connect(middle);
+ if(op==="upload"){need(middle);q(".db-file").click();return;}
  if(op==="copy-right")return transfer(middle,left);
  if(op==="left-refresh"){await need(left).index(true);return;}
  const c=need(middle);
