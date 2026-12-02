@@ -16,4 +16,7 @@ function render(){
 q(".connect").onclick=()=>{try{CORE_CONNECTION.connect(url.value);try{localStorage.setItem("obsv10.primary",url.value);}catch(_){}}catch(e){q(".state").textContent=e.message;}};
 q(".disconnect").onclick=()=>CORE_CONNECTION.disconnect();
 CORE_CONNECTION.subscribe(render);render();
+if(url.value.trim()) {
+ try{CORE_CONNECTION.connect(url.value);}catch(e){q(".state").textContent=e.message;}
+}
 })();
