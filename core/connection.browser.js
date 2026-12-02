@@ -1,10 +1,10 @@
 // CORE V10 browser connection/LL service. About owns the primary connection.
 (function(){
 "use strict";
-let engine, ll, assemble, rootCID="", rootURL="", inventory=new Map();
+let engine, ll, assemble, rootCID="", rootURL="", inventory=new Map(), access=new Map();
 const listeners=new Set();
 function notify(){for(const fn of listeners)try{fn();}catch(e){console.error(e);}}
-function reset(){ll.clear();inventory.clear();rootCID="";assemble=NEXUS_WIRE.createREGAssembler();}
+function reset(){ll.clear();inventory.clear();access.clear();rootCID="";assemble=NEXUS_WIRE.createREGAssembler();}
 function configure(events){
  engine=events;
  ll=NEXUS_LL.createLiveList({observer:true,monotonic:()=>performance.now(),onChange:notify});
@@ -31,6 +31,7 @@ function configure(events){
   if(m.event==="inventory.entry"&&m.data)inventory.set(m.data.cid||m.data.id,m.data);
   if(m.event==="ll.entry"&&m.data){
    if(["HIRS","HERMES"].includes(String(m.data.type).toUpperCase()))rootCID=m.data.cid;
+   if(m.data.cid)access.set(m.data.cid,{ip:m.data.ip,port:m.data.access_port});
    ll.seed(m.data);
   }
   notify();
@@ -44,7 +45,7 @@ function expected(){
  return sorted([...inventory.values()].map(r=>({...r})));
 }
 function rows(){
- return sorted(ll.snapshot().map(r=>({...r})));
+ return sorted(ll.snapshot().map(r=>({...r,access_port:access.get(r.cid)?.ip===r.ip?access.get(r.cid).port:null})));
 }
 function servers(){
  if(OBS_WS.state().state!=="connected")return [];
@@ -53,7 +54,13 @@ function servers(){
   const ip=r.ip||r.address;
   if((!hermes&&!janus)||!ip||r.health==="lost"||r.verification==="duplicate CID"||r.enabled===false||r.accepted===false)return [];
   let url;
-  try{const host=ip.includes(":")?"["+ip+"]":ip;url=r.cid===rootCID?rootURL:new URL("ws://"+host+(hermes?":8081":":80/ws")).href;}catch(_){return [];}
+  try{
+   if(r.cid===rootCID)url=rootURL;
+   else {
+    if(!janus||!Number.isInteger(r.access_port)||r.access_port<1||r.access_port>65535)return [];
+    const endpoint=new URL(rootURL);endpoint.port=String(r.access_port);endpoint.pathname="/ws";endpoint.search="";endpoint.hash="";url=endpoint.href;
+   }
+  }catch(_){return [];}
   return [{...r,url,mode:hermes?"hermes":"janus"}];
  });
 }
