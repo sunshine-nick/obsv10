@@ -14,42 +14,131 @@ panel.innerHTML=`<style>
 .dbv10 .edit{display:flex;flex-direction:column;gap:6px;min-height:0}
 .dbv10 textarea{flex:1;resize:none;font-family:monospace;font-size:var(--fs_mono)}
 .core-tree-menu{position:fixed;z-index:20;background:#222;padding:5px}.core-tree-menu button{display:block}
-</style><div class="dbv10"><div class="bar"><select class="server" aria-label="Known FFDB server"></select><button data-op="connect">Connect</button><button data-op="refresh">Refresh index</button><span class="count"></span></div><div class="work"><div class="tree"></div><div class="edit"><div class="bar"><button data-op="new">New</button><button data-op="save">Save</button><button data-op="delete">Delete</button><button data-op="reload">Reload document</button><button data-op="unload">Unload</button></div><input class="id" placeholder="/path/document"><textarea spellcheck="false" placeholder="Select a document"></textarea></div></div><div class="status">Not connected</div></div>`;
-const q=s=>panel.querySelector(s),editor=q("textarea"),idBox=q(".id"),server=q(".server");
-let client=null,unsubscribe=null,selected=null,baseline="",busy=false;
+.dbv10 .work{grid-template-columns:minmax(180px,30%) minmax(0,1fr)}
+.dbv10 .work.transfer-open{grid-template-columns:minmax(170px,22%) minmax(170px,22%) minmax(0,1fr)}
+.dbv10 .pane{display:flex;flex-direction:column;gap:6px;min-width:0;min-height:0}
+.dbv10 .pane[hidden]{display:none}
+.dbv10 .pane .tree{flex:1;min-height:0}
+.dbv10 .pane select{width:100%;min-width:0}
+.dbv10 .path{overflow-wrap:anywhere;font-size:0.85em}
+.dbv10 .tree .core-tree-root{font-weight:bold}
+</style><div class="dbv10"><div class="bar"><button data-op="toggle">Show transfer panel</button><button data-op="copy-right" hidden>Copy →</button><button data-op="copy-left" hidden>← Copy</button><span class="status">Not connected</span></div><div class="work"><div class="pane transfer" hidden><strong>Transfer</strong><select class="server"></select><div class="bar"><button data-op="left-connect">Connect</button><button data-op="left-refresh">Refresh</button><span class="count"></span></div><div class="path">/</div><div class="tree"></div></div><div class="pane primary"><strong>Database</strong><select class="server"></select><div class="bar"><button data-op="connect">Connect</button><button data-op="refresh">Refresh</button><span class="count"></span></div><div class="path">/</div><div class="tree"></div></div><div class="edit"><div class="bar"><button data-op="new">New</button><button data-op="save">Save</button><button data-op="delete">Delete</button><button data-op="reload">Reload document</button><button data-op="unload">Unload</button></div><input class="id" placeholder="/path/document"><textarea spellcheck="false" placeholder="Select a document in Database"></textarea></div></div></div>`;
+const q=s=>panel.querySelector(s),editor=q("textarea"),idBox=q(".id");
+let selected=null,baseline="",busy=false;
 const status=s=>q(".status").textContent=s;
 const dirty=()=>editor.value!==baseline;
 function guard(){return !dirty()||confirm("Discard unsaved changes?");}
 function clear(){selected=null;idBox.value="";editor.value=baseline="";}
-function draw(){const ids=client.ids();tree.render(ids.map(id=>({id,title:id.split("/").pop(),type:"document"})),selected);for(const id of ids)tree.markLoaded(id,client.loaded(id));q(".count").textContent=ids.length+" documents";}
-const tree=IRIS_TREE.create({host:q(".tree"),root:"/",rootLabel:"FFDB",onSelect:item=>{if(item.inferred||item.type==="root")return;run(()=>select(item.id));}});
-async function select(id,refresh=false){if(!guard())return;const start=performance.now();const doc=await client.get(id,refresh);selected=id;idBox.value=id;editor.value=baseline=JSON.stringify(doc,null,2);tree.patch({selected:id});status("Loaded "+id+" in "+Math.round(performance.now()-start)+" ms");}
-async function run(fn){if(busy)return;busy=true;try{await fn();}catch(e){status(String(e.message||e));}finally{busy=false;}}
-let activeTarget=null;
-function refreshServers(){
- const previous=server.value,targets=CORE_CONNECTION.servers();
- server.replaceChildren();
- const empty=document.createElement("option");empty.value="";empty.textContent="Select a known server";server.append(empty);
- for(const target of targets){const option=document.createElement("option");option.value=target.cid;option.textContent=(target.name||target.id||target.cid)+" · "+target.url;server.append(option);}
- server.value=targets.some(t=>t.cid===previous)?previous:"";
- if(activeTarget&&!targets.some(t=>t.cid===activeTarget.cid&&t.url===activeTarget.url)){unsubscribe?.();client=null;activeTarget=null;status("Server no longer available from Live List; reconnect to continue");}
+const item=id=>({id,title:id.split("/").pop(),type:"document"});
+function draw(p){
+ const ids=p.client?p.client.ids():[];
+ if(p.pick!=="/"&&!ids.some(id=>id===p.pick||id.startsWith(p.pick+"/")))p.pick="/";
+ p.tree.render(ids.map(item),p.pick);
+ for(const id of ids)p.tree.markLoaded(id,p.client.loaded(id));
+ p.host.querySelector(".count").textContent=ids.length+" documents";
+ p.host.querySelector(".path").textContent=p.pick;
 }
-CORE_CONNECTION.subscribe(refreshServers);refreshServers();
+function makePane(selector,primary){
+ const host=q(selector),p={host,primary,server:host.querySelector(".server"),client:null,target:null,unsubscribe:null,pick:"/"};
+ p.tree=IRIS_TREE.create({host:host.querySelector(".tree"),root:"/",rootLabel:"FFDB",rootCommand:"root",onCommand:()=>run(()=>pick(p,{id:"/",type:"root"})),onSelect:i=>run(()=>pick(p,i))});
+ return p;
+}
+const left=makePane(".transfer",false),middle=makePane(".primary",true);
+async function pick(p,i){
+ if(!p.client)throw Error("Connect first");
+ if(p.primary&&!guard())return;
+ p.pick=i.id;p.tree.patch({selected:p.pick});p.host.querySelector(".path").textContent=p.pick;
+ if(!p.primary)return;
+ if(i.inferred||i.type==="root"){clear();return;}
+ await view(p,i.id);
+}
+async function view(p,id,refresh=false){
+ const c=need(p),start=performance.now(),doc=await c.get(id,refresh);
+ if(p.client!==c)throw Error("Server disconnected");
+ selected=id;idBox.value=id;editor.value=baseline=JSON.stringify(doc,null,2);status("Loaded "+id+" in "+Math.round(performance.now()-start)+" ms");
+}
+async function run(fn){
+ if(busy)return;busy=true;
+ try{await fn();}catch(e){status(String(e.message||e));}finally{busy=false;}
+}
+function detach(p){p.unsubscribe?.();p.unsubscribe=null;p.client=null;p.target=null;p.pick="/";draw(p);}
+function refreshServers(){
+ const targets=CORE_CONNECTION.servers();
+ for(const p of [left,middle]){
+  const previous=p.server.value;
+  p.server.replaceChildren();
+  const empty=document.createElement("option");empty.value="";empty.textContent="Select a known server";p.server.append(empty);
+  for(const t of targets){const option=document.createElement("option");option.value=t.cid;option.textContent=(t.name||t.id||t.cid)+" · "+t.url;p.server.append(option);}
+  p.server.value=targets.some(t=>t.cid===previous)?previous:"";
+  if(p.target&&!targets.some(t=>t.cid===p.target.cid&&t.url===p.target.url)){detach(p);status("Server no longer available from Live List; reconnect to continue");}
+ }
+}
+function need(p){if(!p.client)throw Error("Connect "+(p.primary?"Database":"Transfer")+" first");return p.client;}
+async function connect(p){
+ if(p.primary&&!guard())return;
+ const target=CORE_CONNECTION.servers().find(t=>t.cid===p.server.value);
+ if(!target)throw Error("Select a known server from About Live List");
+ detach(p);if(p.primary)clear();
+ p.target=target;const c=p.client=CORE_FFDB.open(target.url,target.mode);
+ p.unsubscribe=c.subscribe(e=>{
+  if(p.client!==c)return;
+  if(e.type==="index"||e.type==="put"||e.type==="del")draw(p);else p.tree.markLoaded(e.id,c.loaded(e.id));
+ });
+ const start=performance.now();
+ try{await c.index();}catch(e){if(p.client===c)detach(p);throw e;}
+ if(p.client!==c)throw Error("Server disconnected");
+ draw(p);status("Index loaded in "+Math.round(performance.now()-start)+" ms; no documents fetched");
+}
+function subtree(ids,path){return ids.filter(id=>path==="/"||id===path||id.startsWith(path+"/"));}
+function validPath(path){return typeof path==="string"&&path.startsWith("/")&&(path==="/"||path.split("/").slice(1).every(x=>x&&x!=="."&&x!==".."));}
+async function transfer(from,to){
+ const source=need(from),dest=need(to);
+ if(!guard())return;
+ const prefix=from.pick,base=to.pick;
+ if(!validPath(prefix)||!validPath(base))throw Error("Invalid transfer path");
+ const srcIds=subtree(source.ids(),prefix);
+ if(!srcIds.length)throw Error("No documents selected");
+ // A selected destination folder receives the selected source node, with its descendants.
+ // Selecting a document at destination is not a valid paste location.
+ if(base!=="/"&&dest.ids().includes(base)&&!dest.ids().some(id=>id.startsWith(base+"/")))throw Error("Select a destination folder or FFDB root");
+ const root=base==="/"?"":base;
+ const leaf=prefix==="/"?"":prefix.slice(prefix.lastIndexOf("/")+1);
+ const mapping=srcIds.map(id=>({id,out:prefix==="/"?root+id:root+"/"+leaf+id.slice(prefix.length)}));
+ if(mapping.some(m=>!validPath(m.out)))throw Error("Invalid destination path");
+ if(source===dest&&mapping.some(m=>srcIds.includes(m.out)))throw Error("Source and destination overlap");
+ const existing=new Set(dest.ids()),collisions=mapping.filter(m=>existing.has(m.out)).length;
+ const label=from.target.name||from.target.cid,target=to.target.name||to.target.cid;
+ if(!confirm("Copy "+mapping.length+" document(s) from "+label+" "+prefix+" to "+target+" "+base+"?"+(collisions?"\nOverwrite "+collisions+" existing document(s).":"")))return;
+ if(dirty())clear();
+ let done=0;
+ try{
+  for(const m of mapping){
+   if(from.client!==source||to.client!==dest)throw Error("Server disconnected");
+   status("Copying "+(done+1)+"/"+mapping.length+" "+m.id);
+   const doc=await source.get(m.id,true);
+   if(from.client!==source||to.client!==dest)throw Error("Server disconnected");
+   if(!doc||typeof doc!=="object"||Array.isArray(doc)||doc._id!==m.id)throw Error("Invalid source document "+m.id);
+   await dest.put(m.out,{...doc,_id:m.out});done++;
+  }
+ }catch(e){throw Error("Copied "+done+"/"+mapping.length+"; stopped: "+(e.message||e));}
+ if(to.primary&&selected&&mapping.some(m=>m.out===selected))await view(middle,selected);
+ status("Copied "+done+" document(s) to "+target);
+}
+CORE_CONNECTION.subscribe(refreshServers);refreshServers();draw(left);draw(middle);
 panel.querySelectorAll("[data-op]").forEach(b=>b.onclick=()=>run(async()=>{
  const op=b.dataset.op;
- if(op==="connect"){
-  if(!guard())return;
-  const target=CORE_CONNECTION.servers().find(t=>t.cid===server.value);if(!target)throw Error("Select a known server from About Live List");
-  unsubscribe?.();clear();activeTarget=target;client=CORE_FFDB.open(target.url,target.mode);
-  unsubscribe=client.subscribe(e=>{if(e.type==="index"||e.type==="put"||e.type==="del")draw();else tree.markLoaded(e.id,client.loaded(e.id));});
-  const t=performance.now();await client.index();draw();status("Index loaded in "+Math.round(performance.now()-t)+" ms; no documents fetched");return;
- }
- if(!client)throw Error("Connect first");
- if(op==="refresh"){await client.index(true);draw();status("Index refreshed");}
+ if(op==="toggle"){const open=left.host.hidden;left.host.hidden=!open;q(".work").classList.toggle("transfer-open",open);q('[data-op="copy-right"]').hidden=!open;q('[data-op="copy-left"]').hidden=!open;b.textContent=open?"Hide transfer panel":"Show transfer panel";return;}
+ if(op==="left-connect")return connect(left);
+ if(op==="connect")return connect(middle);
+ if(op==="copy-right")return transfer(left,middle);
+ if(op==="copy-left")return transfer(middle,left);
+ if(op==="left-refresh"){await need(left).index(true);return;}
+ const c=need(middle);
+ if(op==="refresh"){await c.index(true);draw(middle);status("Index refreshed");}
  if(op==="new"&&guard()){clear();idBox.value="/new";editor.value=JSON.stringify({_id:"/new"},null,2);status("Edit ID and JSON, then Save");}
- if(op==="save"){const doc=JSON.parse(editor.value);const id=idBox.value.trim();if(doc._id!==id)throw Error("Document _id must match ID field");await client.put(id,doc);selected=id;baseline=editor.value;draw();status("Saved "+id);}
- if(op==="delete"){if(!selected||!confirm("Delete "+selected+"?"))return;await client.del(selected);clear();draw();status("Deleted");}
- if(op==="reload"&&selected)await select(selected,true);
- if(op==="unload"&&selected&&guard()){client.unload(selected);clear();draw();status("Unloaded from cache");}
+ if(op==="save"){const doc=JSON.parse(editor.value),id=idBox.value.trim();if(!validPath(id)||id==="/"||doc._id!==id)throw Error("Document _id must match a valid ID field");await c.put(id,doc);selected=id;middle.pick=id;baseline=editor.value;draw(middle);status("Saved "+id);}
+ if(op==="delete"){if(!selected||!confirm("Delete "+selected+"?"))return;await c.del(selected);clear();middle.pick="/";draw(middle);status("Deleted");}
+ if(op==="reload"&&selected&&guard())await view(middle,selected,true);
+ if(op==="unload"&&selected&&guard()){c.unload(selected);clear();draw(middle);status("Unloaded from cache");}
 }));
 })();
