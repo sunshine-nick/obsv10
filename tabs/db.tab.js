@@ -30,7 +30,7 @@ function refreshServers(){
  const previous=server.value,targets=CORE_CONNECTION.servers();
  server.replaceChildren();
  const empty=document.createElement("option");empty.value="";empty.textContent="Select a known server";server.append(empty);
- for(const target of targets){const option=document.createElement("option");option.value=target.cid;option.textContent=(target.name||target.id||target.cid)+" · "+(target.ip||target.address);server.append(option);}
+ for(const target of targets){const option=document.createElement("option");option.value=target.cid;option.textContent=(target.name||target.id||target.cid)+" · "+target.url;server.append(option);}
  server.value=targets.some(t=>t.cid===previous)?previous:"";
  if(activeTarget&&!targets.some(t=>t.cid===activeTarget.cid&&t.url===activeTarget.url)){unsubscribe?.();client=null;activeTarget=null;status("Server no longer available from Live List; reconnect to continue");}
 }
