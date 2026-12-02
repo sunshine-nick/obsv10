@@ -1,0 +1,109 @@
+[
+  {
+    "_id": "/Config/janus/Operation/REG",
+    "meta": {
+      "mtype": "config",
+      "title": "REG"
+    },
+    "tick_ms": 15,
+    "clock_sync_ms": 30000,
+    "ntp_retry_ms": 10000,
+    "ntp_repeat_ms": 3600000,
+    "console_poll_ms": 100,
+    "sensor_sample_ms": 10000,
+    "oled_refresh_ms": 4000,
+    "tx_timebase_ms": 1000,
+    "tx_spacing_ms": 200,
+    "history_size": 5,
+    "heartbeat_startup_ms": 5000,
+    "heartbeat_normal_ms": 60000,
+    "network_status_ms": 2000
+  },
+  {
+    "_id": "/Config/janus/Operation/rtdb",
+    "meta": {
+      "mtype": "config",
+      "title": "rtdb"
+    },
+    "history_size": 10080,
+    "decimation": 6,
+    "flush_samples": 20
+  },
+  {
+    "_id": "/Config/janus/Operation/tx",
+    "meta": {
+      "mtype": "config",
+      "title": "tx"
+    },
+    "groups": [
+      {
+        "name": "standard",
+        "period_ms": 10000,
+        "mids": [
+          "bmp280",
+          "aht20"
+        ]
+      }
+    ]
+  },
+  {
+    "_id": "/Config/janus/Operation/time",
+    "meta": {
+      "mtype": "config",
+      "title": "time"
+    },
+    "utc_offset_minutes": 120
+  },
+  {
+    "_id": "/Config/janus/Operation/live_list",
+    "meta": {
+      "mtype": "config",
+      "title": "live_list"
+    },
+    "remote_slots": 0,
+    "devices": []
+  },
+  {
+    "_id": "/Config/janus/Operation/network",
+    "meta": {
+      "mtype": "config",
+      "title": "network"
+    },
+    "iris_ip": "0.0.0.0",
+    "iris_port": 30087,
+    "ntp_ip": "162.159.200.1",
+    "local_port": 30088,
+    "ws_port": 80,
+    "ws_redirect_port": 8082,
+    "ws_path": "/ws",
+    "ws_max_clients": 2,
+    "ws_rx_bytes": 1048576
+  },
+  {
+    "_id": "/Config/janus/Features",
+    "meta": {
+      "mtype": "config",
+      "title": "Features"
+    },
+    "platform": true,
+    "IOdrivers": false,
+    "scheduler": true,
+    "configuration": false,
+    "console": true,
+    "rtdb": true,
+    "ffdb": true,
+    "network": true,
+    "halow": false,
+    "sensors": false,
+    "io": false,
+    "time": true,
+    "tcp": false,
+    "udp": false,
+    "ws": true,
+    "http": true,
+    "live_list": true,
+    "metrics": true,
+    "performance": false,
+    "app_start": false
+  }
+]
