@@ -13,6 +13,7 @@
  const tick=setInterval(()=>EE.schedule(),EE.tick_ms()),clock=setInterval(sync,30000);
  window.addEventListener("pagehide",()=>{clearInterval(tick);clearInterval(clock);},{once:true});
  await require("./tabs/about.tab.js");
+ await require("./tabs/operations.tab.js");
  await require("./core/ffdb-transport.browser.js");
  await require("./core/ffdb-client.browser.js");
  await require("./ui/tree.browser.js");
