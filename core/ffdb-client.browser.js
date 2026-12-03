@@ -1,7 +1,19 @@
 // CORE V10 shared FFDB client. One index per endpoint and transport mode; document reads always go to target.
 (function(){
 "use strict";
-const servers=new Map(),changeListeners=new Set();
+const servers=new Map(),changeListeners=new Set(),routes=new Map();
+let primary=null,resolveCID=null;
+function receiveChange(change,url){
+ const {cid,id,op}=change||{};
+ if(typeof cid!=="string"||!cid||typeof id!=="string"||!id.startsWith("/")||!["put","del"].includes(op))return;
+ for(const route of routes.values())if(route.cid()===cid)route.apply(id,op);
+ for(const fn of changeListeners)try{fn({cid,id,op,url});}catch(e){console.error(e);}
+}
+function configure(shared,resolver){
+ if(primary)throw Error("FFDB change handler already configured");
+ primary=shared;resolveCID=resolver;
+ shared.subscribe(e=>{if(e.kind==="message"&&e.message?.event==="db.changed")receiveChange(e.message.data,e.url);});
+}
 function open(url,mode="janus",shared=null){
  try{url=new URL(url).href;}catch(_){}
  const key=mode+"|"+url;
@@ -19,14 +31,14 @@ function open(url,mode="janus",shared=null){
    indexed=true;emit("index");return [...ids].sort();
   }).finally(()=>{indexJob=null;});return indexJob;
  }
- wire.subscribeChanges(change=>{
-  const id=change?.id,op=change?.op;
-  if(typeof id!=="string"||!id.startsWith("/")||!["put","del"].includes(op))return;
+ routes.set(key,{cid:()=>resolveCID?.(url)||"",apply(id,op){
   const existed=ids.has(id);
   if(op==="put")ids.add(id);else ids.delete(id);
   emit(op,id,true,op==="put"?!existed:existed);
-  for(const fn of changeListeners)try{fn({cid:change.cid||"",id,op,url});}catch(e){console.error(e);}
- });
+ }});
+ // Primary connection carries the system notification stream. Do not count
+ // another copy arriving on a secondary FFDB socket.
+ wire.subscribeChanges(change=>{if(!primary)receiveChange(change,url);});
  async function get(id){
   const doc=await wire.get(id);
   if(doc==null)throw Error("Document not found: "+id);
@@ -37,5 +49,5 @@ function open(url,mode="janus",shared=null){
  const client=Object.freeze({index,xlist:async(prefix="/",refresh=false)=>(await index(refresh)).filter(id=>id.startsWith(prefix)).map(_id=>({_id})),list:async(prefix="/")=>(await index()).filter(id=>id.startsWith(prefix)),get,put,del,exists:id=>wire.exists(id),ids:()=>[...ids].sort(),subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);}});
  servers.set(key,client);return client;
 }
-globalThis.CORE_FFDB=Object.freeze({open,subscribeChanges(fn){changeListeners.add(fn);return()=>changeListeners.delete(fn);}});
+globalThis.CORE_FFDB=Object.freeze({open,configure,subscribeChanges(fn){changeListeners.add(fn);return()=>changeListeners.delete(fn);}});
 })();
