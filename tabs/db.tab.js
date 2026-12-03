@@ -79,7 +79,7 @@ async function connect(p){
  const target=CORE_CONNECTION.servers().find(t=>t.cid===p.server.value);
  if(!target)throw Error("Select a known server from About Live List");
  detach(p);if(p.primary)clear();
- p.target=target;const c=p.client=CORE_FFDB.open(target.url,target.mode);
+ p.target=target;const c=p.client=CORE_FFDB.open(target.url,target.mode,OBS_WS);
  p.unsubscribe=c.subscribe(e=>{
   if(p.client!==c)return;
   if(e.type==="index"||e.type==="put"||e.type==="del")draw(p);else p.tree.markLoaded(e.id,c.loaded(e.id));

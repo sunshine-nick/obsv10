@@ -2,14 +2,21 @@
 // Hermes retains its existing direct JSON request/response protocol.
 (function(){
 'use strict';
-function create(url, {streamPut=false}={}){
- let ws=null,connectedURL='',opening=null,seq=0,queue=Promise.resolve(),job=null;
+function create(url, {streamPut=false,shared=null}={}){
+ let ws=null,connectedURL='',opening=null,seq=0,queue=Promise.resolve(),job=null,usingShared=false;
+ const canonical=value=>{try{return new URL(value).href;}catch{return value;}};
+ const matches=value=>canonical(value)===canonical(url);
+ function sharedReady(){const s=shared?.state();return !!s&&s.state==='connected'&&matches(s.url);}
+ function transmit(data){
+  if(usingShared){if(!sharedReady()||!shared.send(data))throw Error('Primary WebSocket disconnected');return;}
+  if(!ws||ws.readyState!==WebSocket.OPEN)throw Error('FFDB WebSocket disconnected');
+  ws.send(data);
+ }
  const CHUNK=1200;
  const incoming='obs.notes.db.reply.'+Math.random().toString(36).slice(2);
  const encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true});
  function send(event,data){
-  if(!ws||ws.readyState!==WebSocket.OPEN)throw Error('FFDB WebSocket disconnected');
-  ws.send(JSON.stringify({event,data}));
+  transmit(JSON.stringify({event,data}));
  }
  // Protocol selection is private to the WebSocket adapter.
  // The HTTP server advertises its transport capability; application code does not.
@@ -38,7 +45,7 @@ function create(url, {streamPut=false}={}){
    return;
   }
   const block=j.payload.subarray(j.offset,j.offset+CHUNK);
-  ws.send(block);
+  transmit(block);
   j.offset+=block.length;
   j.next++;
  }
@@ -61,9 +68,9 @@ function create(url, {streamPut=false}={}){
   const j=job;
   if(!j)return;
   try{
-   watchdog();
    if(typeof data!=='string'){
-    if(!j.format||j.op==='put')throw Error('Unexpected FFDB binary frame');
+    if(!j.format||j.op==='put')return;
+    watchdog();
     const consume=bytes=>{
      if(job!==j)return;
      if(j.received+bytes.byteLength>j.expected||bytes.byteLength>CHUNK)
@@ -82,6 +89,7 @@ function create(url, {streamPut=false}={}){
    try{msg=JSON.parse(data);}catch(_){return;}
    const d=msg?.data;
    if(!d||d.requestId!==j.requestId)return;
+   watchdog();
    if(msg.event==='db.response'){
     if(d.error)throw Error(d.error);
     resolveJob(null,d.result);
@@ -103,6 +111,12 @@ function create(url, {streamPut=false}={}){
    }
   }catch(error){resolveJob(error);}
  }
+ shared?.subscribe(e=>{
+  if(e.kind==='state'){
+   if(usingShared&&(e.state!=='connected'||!matches(e.url)))resolveJob(Error('Primary WebSocket disconnected'));
+   if(matches(e.url)&&ws){const old=ws;ws=null;connectedURL='';old.close();resolveJob(Error('Connection moved to primary; retry request'));}
+  }else if(e.kind==='message'&&usingShared&&matches(e.url)&&sharedReady())receive(e.data??e.raw);
+ });
  function endpoint(){return url;}
  function setURL(next){
   if(job)throw Error('Wait for pending FFDB DB request');
@@ -112,6 +126,14 @@ function create(url, {streamPut=false}={}){
  }
  function ready(){
   if(!url)return Promise.reject(Error('FFDB server URL not configured'));
+  const primary=shared?.state();
+  if(primary&&matches(primary.url)){
+   if(!sharedReady())return Promise.reject(Error('Connect primary server in About first'));
+   usingShared=true;
+   if(ws){const old=ws;ws=null;connectedURL='';old.close();}
+   return Promise.resolve();
+  }
+  usingShared=false;
   if(ws?.readyState===WebSocket.OPEN&&connectedURL===url)return Promise.resolve();
   if(opening)return opening;
   opening=new Promise((resolve,reject)=>{

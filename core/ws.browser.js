@@ -38,6 +38,7 @@
       if (reconnect) scheduleRetry(token); else { wanted = false; setState('disconnected'); } return;
     }
     const current = socket;
+    current.binaryType = 'arraybuffer';
     timeout = setTimeout(() => events.emit('obs.ws.timeout', {token,current}), 20000);
     current.onopen = () => events.emit('obs.ws.native', {kind:'open',token,current});
     current.onmessage = event => events.emit('obs.ws.native', {kind:'message',token,current,data:event.data});
@@ -97,7 +98,7 @@
         } else if(event.kind === 'message') {
           const raw=typeof event.data==='string'?event.data:'[binary message]';
           let message=null;try {message=JSON.parse(raw);}catch (_) {}
-          publish('message',{raw,message});
+          publish('message',{raw,message,data:event.data});
           if(message?.event==='heartbeat')events.emit('heartbeat',message);
         } else if(event.kind === 'error') {
           publish('error',{detail:'WebSocket error'});

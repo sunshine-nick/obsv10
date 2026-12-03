@@ -2,10 +2,11 @@
 (function(){
 "use strict";
 const servers=new Map();
-function open(url,mode="janus"){
+function open(url,mode="janus",shared=null){
+ try{url=new URL(url).href;}catch(_){}
  const key=mode+"|"+url;
  if(servers.has(key))return servers.get(key);
- const wire=CORE_FFDB_TRANSPORT.create(url,{streamPut:false});
+ const wire=CORE_FFDB_TRANSPORT.create(url,{streamPut:false,shared});
  const ids=new Set(),docs=new Map(),pending=new Map(),listeners=new Set();
  let indexed=false,indexJob=null;
  function emit(type,id){for(const fn of listeners)try{fn({type,id});}catch(e){console.error(e);}}
