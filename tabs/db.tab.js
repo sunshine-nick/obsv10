@@ -52,7 +52,7 @@ async function pick(p,i){
  p.pick=i.id;p.tree.patch({selected:p.pick});p.host.querySelector(".path").textContent=p.pick;
  if(!p.primary)return;
  if(i.inferred||i.type==="root"){clear();return;}
- await view(p,i.id);
+ await view(p,i.id,true);
 }
 async function view(p,id,refresh=false){
  const c=need(p),start=performance.now(),doc=await c.get(id,refresh);
@@ -169,7 +169,7 @@ panel.querySelectorAll("[data-op]").forEach(b=>b.onclick=()=>run(async()=>{
  if(op==="copy-right")return transfer(middle,left);
  if(op==="left-refresh"){await need(left).index(true);return;}
  const c=need(middle);
- if(op==="refresh"){await c.index(true);draw(middle);status("Index refreshed");}
+ if(op==="refresh"){if(!guard())return;await c.index(true);draw(middle);if(selected&&c.ids().includes(selected))await view(middle,selected,true);else{clear();status("Index refreshed");}}
  if(op==="new"&&guard()){clear();idBox.value="/new";editor.value=JSON.stringify({_id:"/new"},null,2);status("Edit ID and JSON, then Save");}
  if(op==="save"){const doc=JSON.parse(editor.value),id=idBox.value.trim();if(!validPath(id)||id==="/"||doc._id!==id)throw Error("Document _id must match a valid ID field");await c.put(id,doc);selected=id;middle.pick=id;baseline=editor.value;draw(middle);status("Saved "+id);}
  if(op==="delete"){if(!selected||!confirm("Delete "+selected+"?"))return;await c.del(selected);clear();middle.pick="/";draw(middle);status("Deleted");}
