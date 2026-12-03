@@ -9,7 +9,7 @@ function open(url,mode="janus",shared=null){
  const wire=CORE_FFDB_TRANSPORT.create(url,{streamPut:false,shared});
  const ids=new Set(),listeners=new Set();
  let indexed=false,indexJob=null;
- function emit(type,id){for(const fn of listeners)try{fn({type,id});}catch(e){console.error(e);}}
+ function emit(type,id,remote=false,indexChanged=false){for(const fn of listeners)try{fn({type,id,remote,indexChanged});}catch(e){console.error(e);}}
  function index(refresh=false){
   if(indexed&&!refresh)return Promise.resolve([...ids].sort());
   if(indexJob)return indexJob;
@@ -19,6 +19,13 @@ function open(url,mode="janus",shared=null){
    indexed=true;emit("index");return [...ids].sort();
   }).finally(()=>{indexJob=null;});return indexJob;
  }
+ wire.subscribeChanges(change=>{
+  const id=change?.id,op=change?.op;
+  if(typeof id!=="string"||!id.startsWith("/")||!["put","del"].includes(op))return;
+  const existed=ids.has(id);
+  if(op==="put")ids.add(id);else ids.delete(id);
+  emit(op,id,true,op==="put"?!existed:existed);
+ });
  async function get(id){
   const doc=await wire.get(id);
   if(doc==null)throw Error("Document not found: "+id);

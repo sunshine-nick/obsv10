@@ -12,6 +12,7 @@ function create(url, {streamPut=false,shared=null}={}){
   if(!ws||ws.readyState!==WebSocket.OPEN)throw Error('FFDB WebSocket disconnected');
   ws.send(data);
  }
+ const changes=new Set();
  const CHUNK=1200;
  const incoming='obs.notes.db.reply.'+Math.random().toString(36).slice(2);
  const encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true});
@@ -65,6 +66,10 @@ function create(url, {streamPut=false,shared=null}={}){
   }else throw Error('Unknown FFDB stream format');
  }
  function receive(data){
+  if(typeof data==="string"){
+   let notice;try{notice=JSON.parse(data);}catch(_){}
+   if(notice?.event==="db.changed"){for(const fn of changes)try{fn(notice.data);}catch(e){console.error(e);}return;}
+  }
   const j=job;
   if(!j)return;
   try{
@@ -178,7 +183,7 @@ function create(url, {streamPut=false,shared=null}={}){
   queue=result.then(()=>{},()=>{});
   return result;
  }
- return Object.freeze({setURL,url:endpoint,
+ return Object.freeze({setURL,url:endpoint,subscribeChanges(fn){changes.add(fn);return()=>changes.delete(fn);},
   get:id=>request('get',{id}),list:prefix=>request('list',{prefix}),
   xlist:prefix=>request('xlist',{prefix}),
   put:(id,doc)=>request('put',{id,doc}),

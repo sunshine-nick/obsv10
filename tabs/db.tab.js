@@ -26,11 +26,11 @@ panel.innerHTML=`<style>
 .dbv10 .tree .core-tree-root{font-weight:bold}
 </style><div class="dbv10"><div class="bar"><button data-op="toggle">Show target panel</button><button data-op="copy-right" hidden>Copy →</button><span class="status">Not connected</span></div><div class="work"><div class="pane primary"><strong>Source</strong><select class="server" aria-label="FFDB server"></select><div class="bar"><button data-op="connect">Load index</button><button data-op="refresh">Refresh</button><span class="count"></span></div><div class="path">/</div><div class="tree"></div></div><div class="edit"><div class="bar"><button data-op="new">New</button><button data-op="upload">Upload JSON</button><input class="db-file" type="file" accept=".json,application/json" hidden><button data-op="save">Save</button><button data-op="delete">Delete</button><button data-op="reload">Reload document</button></div><input class="id" placeholder="/path/document"><textarea spellcheck="false" placeholder="Select a document in Source"></textarea></div><div class="pane transfer" hidden><strong>Target</strong><select class="server" aria-label="FFDB server"></select><div class="bar"><button data-op="left-connect">Load index</button><button data-op="left-refresh">Refresh</button><span class="count"></span></div><div class="path">/</div><div class="tree"></div></div></div></div>`;
 const q=s=>panel.querySelector(s),editor=q("textarea"),idBox=q(".id");
-let selected=null,baseline="",busy=false;
+let selected=null,baseline="",busy=false,pendingChange=null;
 const status=s=>q(".status").textContent=s;
 const dirty=()=>editor.value!==baseline;
 function guard(){return !dirty()||confirm("Discard unsaved changes?");}
-function clear(){selected=null;idBox.value="";editor.value=baseline="";}
+function clear(){pendingChange=null;selected=null;idBox.value="";editor.value=baseline="";}
 const item=id=>({id,title:id.split("/").pop(),type:"document"});
 function draw(p){
  const ids=p.client?p.client.ids():[];
@@ -53,14 +53,23 @@ async function pick(p,i){
  if(i.inferred||i.type==="root"){clear();return;}
  await view(p,i.id);
 }
-async function view(p,id){
+async function view(p,id,automatic=false){
  const c=need(p),start=performance.now(),doc=await c.get(id);
  if(p.client!==c)throw Error("Server disconnected");
+ if(automatic&&(selected!==id||dirty())){status("Remote document changed; unsaved edits retained");return;}
  selected=id;idBox.value=id;editor.value=baseline=JSON.stringify(doc,null,2);status("Loaded "+id+" in "+Math.round(performance.now()-start)+" ms");
 }
 async function run(fn){
  if(busy)return;busy=true;
- try{await fn();}catch(e){status(String(e.message||e));}finally{busy=false;}
+ try{await fn();}catch(e){status(String(e.message||e));}finally{busy=false;drainChange();}
+}
+function drainChange(){
+ if(busy||!pendingChange)return;
+ const change=pendingChange;pendingChange=null;
+ if(middle.client!==change.client||selected!==change.id)return;
+ if(dirty()){status("Remote document changed; unsaved edits retained");return;}
+ if(change.type==="del"){clear();status("Displayed document deleted remotely");return;}
+ run(()=>view(middle,change.id,true));
 }
 function detach(p){p.unsubscribe?.();p.unsubscribe=null;p.client=null;p.target=null;p.pick="/";draw(p);}
 function primaryTarget(){
@@ -98,10 +107,11 @@ async function connect(p){
  p.target=target;const c=p.client=CORE_FFDB.open(target.url,target.mode,OBS_WS);
  p.unsubscribe=c.subscribe(e=>{
   if(p.client!==c)return;
-  if(e.type==="index"||e.type==="put"||e.type==="del")draw(p);
+  if(e.type==="index"||(!e.remote&&(e.type==="put"||e.type==="del"))||e.indexChanged)draw(p);
+  if(e.remote&&p.primary&&e.id===selected){pendingChange={client:c,id:e.id,type:e.type};drainChange();}
  });
  const start=performance.now();
- try{await c.index();}catch(e){if(p.client===c)detach(p);throw e;}
+ try{await c.index(true);}catch(e){if(p.client===c)detach(p);throw e;}
  if(p.client!==c)throw Error("Server disconnected");
  draw(p);status("Index loaded in "+Math.round(performance.now()-start)+" ms; no documents fetched");
 }
