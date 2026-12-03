@@ -5,6 +5,8 @@ panel.innerHTML=`<style>
 .dbv10{height:100%;display:flex;flex-direction:column;gap:8px;padding:12px;font-size:var(--fs_panel)}
 .dbv10 button,.dbv10 input,.dbv10 select,.dbv10 textarea{background:var(--muted);color:var(--text);border:1px solid var(--border);padding:6px;font:inherit}
 .dbv10 .bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.dbv10 button[data-op="connect"],.dbv10 button[data-op="left-connect"]{background:#e58a22;color:#161616;border-color:#e58a22;font-weight:600;cursor:pointer}
+.dbv10 button[data-op="connect"]:hover,.dbv10 button[data-op="left-connect"]:hover{background:#f5a33e}
 .dbv10 .work{display:grid;grid-template-columns:minmax(180px,30%) 1fr;gap:10px;flex:1;min-height:0}
 .dbv10 .tree{overflow:auto;border:1px solid var(--border);padding:8px}
 .dbv10 .tree button{display:block;width:100%;text-align:left;border:0;background:transparent;cursor:pointer}
