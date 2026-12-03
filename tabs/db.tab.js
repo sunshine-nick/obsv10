@@ -24,7 +24,7 @@ panel.innerHTML=`<style>
 .dbv10 .pane select{width:100%;min-width:0}
 .dbv10 .path{overflow-wrap:anywhere;font-size:0.85em}
 .dbv10 .tree .core-tree-root{font-weight:bold}
-</style><div class="dbv10"><div class="bar"><button data-op="toggle">Show target panel</button><button data-op="copy-right" hidden>Copy →</button><span class="status">Not connected</span></div><div class="work"><div class="pane primary"><strong>Source</strong><select class="server" aria-label="FFDB server"></select><div class="bar"><button data-op="connect">Load index</button><button data-op="refresh">Refresh</button><span class="count"></span></div><div class="path">/</div><div class="tree"></div></div><div class="edit"><div class="bar"><button data-op="new">New</button><button data-op="upload">Upload JSON</button><input class="db-file" type="file" accept=".json,application/json" hidden><button data-op="save">Save</button><button data-op="delete">Delete</button><button data-op="reload">Reload document</button><button data-op="unload">Unload</button></div><input class="id" placeholder="/path/document"><textarea spellcheck="false" placeholder="Select a document in Source"></textarea></div><div class="pane transfer" hidden><strong>Target</strong><select class="server" aria-label="FFDB server"></select><div class="bar"><button data-op="left-connect">Load index</button><button data-op="left-refresh">Refresh</button><span class="count"></span></div><div class="path">/</div><div class="tree"></div></div></div></div>`;
+</style><div class="dbv10"><div class="bar"><button data-op="toggle">Show target panel</button><button data-op="copy-right" hidden>Copy →</button><span class="status">Not connected</span></div><div class="work"><div class="pane primary"><strong>Source</strong><select class="server" aria-label="FFDB server"></select><div class="bar"><button data-op="connect">Load index</button><button data-op="refresh">Refresh</button><span class="count"></span></div><div class="path">/</div><div class="tree"></div></div><div class="edit"><div class="bar"><button data-op="new">New</button><button data-op="upload">Upload JSON</button><input class="db-file" type="file" accept=".json,application/json" hidden><button data-op="save">Save</button><button data-op="delete">Delete</button><button data-op="reload">Reload document</button></div><input class="id" placeholder="/path/document"><textarea spellcheck="false" placeholder="Select a document in Source"></textarea></div><div class="pane transfer" hidden><strong>Target</strong><select class="server" aria-label="FFDB server"></select><div class="bar"><button data-op="left-connect">Load index</button><button data-op="left-refresh">Refresh</button><span class="count"></span></div><div class="path">/</div><div class="tree"></div></div></div></div>`;
 const q=s=>panel.querySelector(s),editor=q("textarea"),idBox=q(".id");
 let selected=null,baseline="",busy=false;
 const status=s=>q(".status").textContent=s;
@@ -36,7 +36,6 @@ function draw(p){
  const ids=p.client?p.client.ids():[];
  if(p.pick!=="/"&&!ids.some(id=>id===p.pick||id.startsWith(p.pick+"/")))p.pick="/";
  p.tree.render(ids.map(item),p.pick);
- for(const id of ids)p.tree.markLoaded(id,p.client.loaded(id));
  p.host.querySelector(".count").textContent=ids.length+" documents";
  p.host.querySelector(".path").textContent=p.pick;
 }
@@ -52,10 +51,10 @@ async function pick(p,i){
  p.pick=i.id;p.tree.patch({selected:p.pick});p.host.querySelector(".path").textContent=p.pick;
  if(!p.primary)return;
  if(i.inferred||i.type==="root"){clear();return;}
- await view(p,i.id,true);
+ await view(p,i.id);
 }
-async function view(p,id,refresh=false){
- const c=need(p),start=performance.now(),doc=await c.get(id,refresh);
+async function view(p,id){
+ const c=need(p),start=performance.now(),doc=await c.get(id);
  if(p.client!==c)throw Error("Server disconnected");
  selected=id;idBox.value=id;editor.value=baseline=JSON.stringify(doc,null,2);status("Loaded "+id+" in "+Math.round(performance.now()-start)+" ms");
 }
@@ -99,7 +98,7 @@ async function connect(p){
  p.target=target;const c=p.client=CORE_FFDB.open(target.url,target.mode,OBS_WS);
  p.unsubscribe=c.subscribe(e=>{
   if(p.client!==c)return;
-  if(e.type==="index"||e.type==="put"||e.type==="del")draw(p);else p.tree.markLoaded(e.id,c.loaded(e.id));
+  if(e.type==="index"||e.type==="put"||e.type==="del")draw(p);
  });
  const start=performance.now();
  try{await c.index();}catch(e){if(p.client===c)detach(p);throw e;}
@@ -132,7 +131,7 @@ async function transfer(from,to){
   for(const m of mapping){
    if(from.client!==source||to.client!==dest)throw Error("Server disconnected");
    status("Copying "+(done+1)+"/"+mapping.length+" "+m.id);
-   const doc=await source.get(m.id,true);
+   const doc=await source.get(m.id);
    if(from.client!==source||to.client!==dest)throw Error("Server disconnected");
    if(!doc||typeof doc!=="object"||Array.isArray(doc)||doc._id!==m.id)throw Error("Invalid source document "+m.id);
    await dest.put(m.out,{...doc,_id:m.out});done++;
@@ -169,11 +168,10 @@ panel.querySelectorAll("[data-op]").forEach(b=>b.onclick=()=>run(async()=>{
  if(op==="copy-right")return transfer(middle,left);
  if(op==="left-refresh"){await need(left).index(true);return;}
  const c=need(middle);
- if(op==="refresh"){if(!guard())return;await c.index(true);draw(middle);if(selected&&c.ids().includes(selected))await view(middle,selected,true);else{clear();status("Index refreshed");}}
+ if(op==="refresh"){if(!guard())return;await c.index(true);draw(middle);if(selected&&c.ids().includes(selected))await view(middle,selected);else{clear();status("Index refreshed");}}
  if(op==="new"&&guard()){clear();idBox.value="/new";editor.value=JSON.stringify({_id:"/new"},null,2);status("Edit ID and JSON, then Save");}
  if(op==="save"){const doc=JSON.parse(editor.value),id=idBox.value.trim();if(!validPath(id)||id==="/"||doc._id!==id)throw Error("Document _id must match a valid ID field");await c.put(id,doc);selected=id;middle.pick=id;baseline=editor.value;draw(middle);status("Saved "+id);}
  if(op==="delete"){if(!selected||!confirm("Delete "+selected+"?"))return;await c.del(selected);clear();middle.pick="/";draw(middle);status("Deleted");}
- if(op==="reload"&&selected&&guard())await view(middle,selected,true);
- if(op==="unload"&&selected&&guard()){c.unload(selected);clear();draw(middle);status("Unloaded from cache");}
+ if(op==="reload"&&selected&&guard())await view(middle,selected);
 }));
 })();
