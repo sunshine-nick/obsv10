@@ -11,9 +11,9 @@ function receive(e){
  const cid=String(msg.cid);
  // Legacy experimental BV envelopes are not the unified metric format.
  if(msg.type==='bv')return;
- const key=cid+'.'+m.mid;
+ const key=m.mid;
  let d=AL[key];
- if(d&&d.kind!=='mid'){console.warn('RTDB MID collision',key);return;}
+ if(d&&(d.kind!=='mid'||d.cid!==cid)){console.warn('RTDB MID collision',key);return;}
  if(!d)d=AL[key]={kind:'mid',mid:m.mid,cid,name:msg.name||m.mid,keys:[],mcount:0};
  for(const [k,v] of Object.entries(m)){
   if(['mid','type','ts','ctype','did','__proto__','constructor','prototype','kind','keys','cid','name','mcount','last_ts','view_live_only','view_units'].includes(k))continue;
