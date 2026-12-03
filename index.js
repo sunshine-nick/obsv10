@@ -19,6 +19,14 @@
  await require("./tabs/devcon/rtdb.tree.panel.js");
  await require("./core/ffdb-transport.browser.js");
  await require("./core/ffdb-client.browser.js");
+ const updateStatus=document.getElementById("doc-updates");
+ let documentUpdates=0;
+ CORE_FFDB.subscribeChanges(change=>{
+  const cid=change.cid||CORE_CONNECTION.servers().find(s=>new URL(s.url).href===change.url)?.cid||"?";
+  const latest=new Date().toLocaleTimeString()+" · "+cid+" · "+change.op+" "+change.id;
+  updateStatus.textContent="DOC "+(++documentUpdates)+" | "+latest;
+  updateStatus.title="Document updates received this OBS session | "+latest;
+ });
  await require("./ui/tree.browser.js");
  await require("./tabs/db.tab.js");
  await require("./tabs/devcon/chart.panel.js");

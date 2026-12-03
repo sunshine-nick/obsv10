@@ -166,6 +166,7 @@
       padding:0 12px;
     }
 
+    #doc-updates{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:monospace;font-size:.85em;color:var(--text);}
     header.app-header .actions{
       display:flex;
       flex-direction:row;       /* force horizontal */
@@ -187,6 +188,7 @@
   <div class="app">
     <header class="app-header">
       <div class="title">capioCOR OBS V10 : Semantic Fabric Observability</div>
+      <div id="doc-updates" title="Document updates received this OBS session">DOC 0 | No updates</div>
       <div class="actions">
         <button class="btn" id="contrast-btn" title="Increase contrast (Shift-click to decrease)">Contrast</button>
         <button class="btn" id="font-btn" title="Increase font size (Shift-click to decrease)">Font</button>

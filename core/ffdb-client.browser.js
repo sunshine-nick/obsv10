@@ -1,7 +1,7 @@
 // CORE V10 shared FFDB client. One index per endpoint and transport mode; document reads always go to target.
 (function(){
 "use strict";
-const servers=new Map();
+const servers=new Map(),changeListeners=new Set();
 function open(url,mode="janus",shared=null){
  try{url=new URL(url).href;}catch(_){}
  const key=mode+"|"+url;
@@ -25,6 +25,7 @@ function open(url,mode="janus",shared=null){
   const existed=ids.has(id);
   if(op==="put")ids.add(id);else ids.delete(id);
   emit(op,id,true,op==="put"?!existed:existed);
+  for(const fn of changeListeners)try{fn({cid:change.cid||"",id,op,url});}catch(e){console.error(e);}
  });
  async function get(id){
   const doc=await wire.get(id);
@@ -36,5 +37,5 @@ function open(url,mode="janus",shared=null){
  const client=Object.freeze({index,xlist:async(prefix="/",refresh=false)=>(await index(refresh)).filter(id=>id.startsWith(prefix)).map(_id=>({_id})),list:async(prefix="/")=>(await index()).filter(id=>id.startsWith(prefix)),get,put,del,exists:id=>wire.exists(id),ids:()=>[...ids].sort(),subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);}});
  servers.set(key,client);return client;
 }
-globalThis.CORE_FFDB=Object.freeze({open});
+globalThis.CORE_FFDB=Object.freeze({open,subscribeChanges(fn){changeListeners.add(fn);return()=>changeListeners.delete(fn);}});
 })();
