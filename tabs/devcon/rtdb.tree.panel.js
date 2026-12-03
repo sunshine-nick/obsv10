@@ -1,0 +1,249 @@
+// A property tree over the OBS RTDB. Only visible metric data follows drdy.
+(function () {
+  const host = devcon.querySelector('.dc-rtdb');
+  host.innerHTML = `
+    <div class="dc-rtdb-heading"><h3>RTDB tree</h3><button class="dc-rtdb-redraw" type="button" title="Rebuild the tree from the current OBS RTDB">Clear / redraw</button></div>
+    <p class="dc-rtdb-scope">OBS live RTDB · current metric values only</p>
+    <div class="dc-rtdb-scroll" role="tree" aria-label="RTDB properties"></div>
+    <style>
+      .dc-rtdb-heading { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+      .dc-rtdb-heading h3 { margin:0; }
+      .dc-rtdb-redraw { background:var(--acc); color:#fff; cursor:pointer; }
+      .dc-rtdb-redraw:hover { background:var(--acc2); }
+      .dc-rtdb-scope { margin:0 0 8px; color:#b8c3d7; font-size:.85em; }
+      .dc-rtdb-scroll { flex:1; min-height:0; overflow:auto; background:var(--bg);
+        border:1px solid var(--border); border-radius:7px; padding:6px;
+        font:var(--fs_mono) ui-monospace,Consolas,monospace; }
+      .dc-rtdb-scroll details { margin-left:12px; min-width:0; }
+      .dc-rtdb-doc { position:relative; min-width:0; }
+      .dc-rtdb-doc > details { margin-left:0; }
+      .dc-rtdb-doc > details > summary { padding-right:116px; overflow:hidden;
+        text-overflow:ellipsis; }
+      .dc-rtdb-flags { position:absolute; right:2px; top:0; display:flex; gap:5px;
+        align-items:center; white-space:nowrap; }
+      .dc-rtdb-flag { display:flex; gap:2px; align-items:center; cursor:pointer; }
+      .devcon .dc-rtdb-flag input { padding:0; margin:0; width:14px; height:14px;
+        accent-color:var(--acc3); }
+      .dc-rtdb-scroll summary { cursor:pointer; white-space:nowrap; }
+      .dc-rtdb-scroll summary:hover { color:#ffae72; }
+      .dc-rtdb-children { border-left:1px solid var(--border); margin-left:5px;
+        padding-left:3px; }
+      .dc-rtdb-children.live { display:grid;
+        grid-template-columns:minmax(7ch,1fr) 14ch 7ch; column-gap:5px; }
+      .dc-rtdb-children.live > .dc-rtdb-leaf { display:contents; }
+      .dc-rtdb-children.live > .dc-rtdb-leaf > .dc-rtdb-key { padding-left:12px; }
+      .dc-rtdb-children.live > .dc-rtdb-leaf > .dc-rtdb-value { text-align:right; }
+      .dc-rtdb-leaf { margin-left:17px; white-space:nowrap; }
+      .dc-rtdb-key { color:#ffae72; }
+      .dc-rtdb-value { color:var(--text); font-variant-numeric:tabular-nums; }
+      .dc-rtdb-unit { color:#b8c3d7; margin-left:5px; }
+      .dc-rtdb-children.live .dc-rtdb-unit { margin-left:0; }
+      .dc-rtdb-empty { color:#b8c3d7; }
+    </style>
+  `;
+  const list = host.querySelector('.dc-rtdb-scroll');
+  const documents = new Map();
+  const isBranch = value => value !== null && typeof value === 'object';
+  const keysOf = value => Array.isArray(value) ?
+    Array.from({ length:value.length }, (_, index) => String(index)) : Object.keys(value);
+  // Unit names moved from the V8 lookup previously retained in index.js.
+  const units = Object.freeze({
+    temp:'deg C', temp1:'deg C', temp2:'deg C', DP:'deg C', latemp:'deg C',
+    lmxtemp:'deg C', lmntemp:'deg C', datemp:'deg C', dmxtemp:'deg C',
+    dmntemp:'deg C', lmxtdif:'deg C', dmntdif:'deg C', tref:'deg C',
+    mae:'deg C', rms:'deg C', acorr:'deg C', bcorr:'deg C', ctdiff:'deg C',
+    tdiff:'deg C', mv1:'mV', mv2:'mV', gr1ch1:'ohm', gr2ch1:'ohm', gr3ch1:'ohm',
+    gr1ch2:'ohm', gr2ch2:'ohm', gr3ch2:'ohm', rdiff:'ohm', aoff:'ohm', boff:'ohm',
+    res1:'ohm', res2:'ohm', rvcalc:'%', larv:'%', darv:'%', lmxrv:'%',
+    dmxrv:'%', lmnrv:'%', dmnrv:'%', href:'%', humi:'%', rh:'%', co2:'ppm',
+    press:'hPa', apres:'hPa', ts:'ms', vpd:'kPa', svpd:'kPa', svpw:'kPa', lavpd:'kPa',
+    davpd:'kPa', lmxvpd:'kPa', dmxvpd:'kPa', lmnvpd:'kPa', dmnvpd:'kPa',
+    vref:'kPa', vp:'kPa', ah:'g/m3', vpd2:'g/m3', lstart:'dec hr', dstart:'dec hr'
+  });
+  const visibleKeys = node => {
+    const value = node.read();
+    if (node.document && value.view_live_only) {
+      return [...new Set(['bindex', ...(Array.isArray(value.keys) ? value.keys : []), 'ts'])]
+        .filter(key => Object.hasOwn(value, key));
+    }
+    return keysOf(value);
+  };
+  const valueText = value => {
+    if (value === undefined) return 'undefined';
+    if (typeof value === 'number' && !Number.isFinite(value)) return String(value);
+    let raw;
+    try { raw = JSON.stringify(value); } catch (_) { raw = String(value); }
+    return raw;
+  };
+  const unitText = (value, node) => {
+    const doc = node.owner;
+    const metric = node.key === 'ts' || doc?.keys?.includes(node.key);
+    return doc?.view_units && metric && typeof value === 'number' ?
+      units[node.key] || '' : '';
+  };
+
+  function makeNode(key, read, owner = null, isDocument = false) {
+    const value = read();
+    const branch = isBranch(value);
+    const node = { key, read, branch, owner, document:isDocument, items:new Map() };
+    if (branch) {
+      const details = document.createElement('details');
+      const summary = document.createElement('summary');
+      const label = document.createElement('span');
+      label.className = 'dc-rtdb-key';
+      label.textContent = key;
+      const size = document.createElement('span');
+      size.className = 'dc-rtdb-empty';
+      const children = document.createElement('div');
+      children.className = 'dc-rtdb-children';
+      summary.append(label, size);
+      details.append(summary, children);
+      node.el = details;
+      node.size = size;
+      node.children = children;
+      details.addEventListener('toggle', () => {
+        if (details.open) refreshOpen(node);
+        else { children.replaceChildren(); node.items.clear(); }
+      });
+      setSize(node, value);
+    } else {
+      const line = document.createElement('div');
+      line.className = 'dc-rtdb-leaf';
+      const label = document.createElement('span');
+      label.className = 'dc-rtdb-key';
+      label.textContent = key + ': ';
+      const text = document.createElement('span');
+      text.className = 'dc-rtdb-value';
+      text.textContent = valueText(value);
+      const unit = document.createElement('span');
+      unit.className = 'dc-rtdb-unit';
+      unit.textContent = unitText(value, node);
+      line.append(label, text, unit);
+      node.el = line;
+      node.text = text;
+      node.unit = unit;
+    }
+    return node;
+  }
+
+  function setSize(node, value) {
+    node.size.textContent = ' ' + (Array.isArray(value) ? '[' + value.length + ']' :
+      '{' + visibleKeys(node).length + '}');
+  }
+
+  // Reconcile only descendants that are already visible. A closed branch
+  // has no rendered children and reads the current JSON when next opened.
+  function refreshOpen(node) {
+    if (!node.el.open) return;
+    const value = node.read();
+    if (!isBranch(value)) return;
+    if (node.document) node.children.classList.toggle('live', !!value.view_live_only);
+    setSize(node, value);
+    const keys = visibleKeys(node);
+    const wanted = new Set(keys);
+    for (const [key, child] of node.items) {
+      if (!wanted.has(key)) { child.el.remove(); node.items.delete(key); }
+    }
+    for (const key of keys) {
+      const read = () => node.read()?.[key];
+      const current = read();
+      let child = node.items.get(key);
+      if (child && child.branch !== isBranch(current)) {
+        child.el.remove(); node.items.delete(key); child = null;
+      }
+      if (!child) {
+        child = makeNode(key, read, node.owner);
+        node.items.set(key, child);
+      } else if (child.branch) {
+        if (child.el.open) refreshOpen(child);
+      } else {
+        const next = valueText(current);
+        if (child.text.textContent !== next) child.text.textContent = next;
+        const unit = unitText(current, child);
+        if (child.unit.textContent !== unit) child.unit.textContent = unit;
+      }
+      if (child.el.parentNode !== node.children) node.children.appendChild(child.el);
+    }
+  }
+
+  function updateDocumentLabel(node,mid) {
+    const doc=OBS_LIVE_RTDB.AL[mid];
+    const label=node.el.querySelector('.dc-rtdb-key');
+    label.textContent=(doc.cid || '------') + ' : ' + mid + ' · ' + (doc.name || mid);
+    node.el.querySelector('summary').title=label.textContent;
+  }
+  function addDocument(mid) {
+    if (documents.has(mid)) return;
+    const doc = OBS_LIVE_RTDB.AL[mid];
+    if (typeof doc.view_live_only !== 'boolean') doc.view_live_only = true;
+    if (typeof doc.view_units !== 'boolean') doc.view_units = true;
+    const node = makeNode(mid, () => OBS_LIVE_RTDB.AL[mid], doc, true);
+    updateDocumentLabel(node,mid);
+    const row = document.createElement('div');
+    row.className = 'dc-rtdb-doc';
+    row.appendChild(node.el);
+    const flags = document.createElement('span');
+    flags.className = 'dc-rtdb-flags';
+    for (const [field, title] of [['view_live_only', 'Live'], ['view_units', 'Units']]) {
+      const control = document.createElement('label');
+      control.className = 'dc-rtdb-flag';
+      control.title = field === 'view_live_only' ? 'Show only current metric data' :
+        'Annotate metric values with units';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.checked = !!doc[field];
+      input.addEventListener('change', () => {
+        doc[field] = input.checked;
+        if (node.el.open) refreshOpen(node);
+        else setSize(node, doc);
+      });
+      control.append(input, document.createTextNode(title));
+      flags.appendChild(control);
+    }
+    row.appendChild(flags);
+    documents.set(mid, node);
+    list.appendChild(row);
+    list.querySelector('.dc-rtdb-empty-message')?.remove();
+    node.el.open = true;
+    refreshOpen(node);
+  }
+  function refreshMetricField(node, key) {
+    let child = node.items.get(key);
+    const read = () => node.read()?.[key];
+    const value = read();
+    if (!child || child.branch !== isBranch(value)) {
+      child?.el.remove();
+      child = makeNode(key, read, node.owner);
+      node.items.set(key, child);
+      node.children.appendChild(child.el);
+    } else if (child.branch) {
+      if (child.el.open) refreshOpen(child);
+    } else {
+      const next = valueText(value);
+      if (child.text.textContent !== next) child.text.textContent = next;
+      const unit = unitText(value, child);
+      if (child.unit.textContent !== unit) child.unit.textContent = unit;
+    }
+  }
+  function redrawTree() {
+    list.replaceChildren();
+    documents.clear();
+    for (const mid of Object.keys(OBS_LIVE_RTDB.AL)) addDocument(mid);
+    if (!documents.size) {
+      const empty = document.createElement('div');
+      empty.className = 'dc-rtdb-empty dc-rtdb-empty-message';
+      empty.textContent = 'Waiting for RTDB documents';
+      list.appendChild(empty);
+    }
+  }
+  host.querySelector('.dc-rtdb-redraw').addEventListener('click', redrawTree);
+  redrawTree();
+
+  IRIS_EE.on('obs.live.reset',redrawTree);
+  IRIS_EE.on('obs.live.metric',metric=>{
+    const mid=metric.mid;
+    if(!documents.has(mid)){addDocument(mid);return;}
+    const node=documents.get(mid);updateDocumentLabel(node,mid);
+    if(node.el.open)refreshOpen(node);
+  });
+})();

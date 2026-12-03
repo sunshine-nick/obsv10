@@ -13,7 +13,13 @@
  const tick=setInterval(()=>EE.schedule(),EE.tick_ms()),clock=setInterval(sync,30000);
  window.addEventListener("pagehide",()=>{clearInterval(tick);clearInterval(clock);},{once:true});
  await require("./tabs/about.tab.js");
+ await require("./core/live-rtdb.browser.js");
  await require("./tabs/operations.tab.js");
+ await require("./tabs/devcon/target.panel.js");
+ await require("./tabs/devcon/eventlog.panel.js");
+ await require("./tabs/devcon/active-list.panel.js");
+ await require("./tabs/devcon/rtdb.tree.panel.js");
+ await require("./tabs/devcon/console.panel.js");
  await require("./core/ffdb-transport.browser.js");
  await require("./core/ffdb-client.browser.js");
  await require("./ui/tree.browser.js");
