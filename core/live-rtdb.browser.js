@@ -9,17 +9,8 @@ function receive(e){
  const msg=e.message,m=msg?.metrics;
  if(e.kind!=='message'||msg?.event!=='metric'||!m||typeof m.mid!=='string'||!m.mid||!msg.cid||!Number.isFinite(m.ts))return;
  const cid=String(msg.cid);
- if(msg.type==='bv'){
-  for(const [name,value] of Object.entries(msg.dv||{})){
-   if(!name||!Number.isFinite(value))continue;
-   let d=AL[name];
-   if(d&&(d.kind!=='bv'||d.cid!==cid||d.source_mid!==m.mid)){console.warn('RTDB BV collision',name);continue;}
-   if(!d)d=AL[name]={kind:'bv',name,mid:name,cid,source_mid:m.mid,keys:['value'],mcount:0};
-   d.value=value;d.ts=m.ts;d.last_ts=m.ts;d.mcount++;
-   EE.emit('obs.live.metric',{mid:name,kind:'bv'});
-  }
-  return;
- }
+ // Legacy experimental BV envelopes are not the unified metric format.
+ if(msg.type==='bv')return;
  const key=cid+'.'+m.mid;
  let d=AL[key];
  if(d&&d.kind!=='mid'){console.warn('RTDB MID collision',key);return;}
@@ -27,6 +18,12 @@ function receive(e){
  for(const [k,v] of Object.entries(m)){
   if(['mid','type','ts','ctype','did','__proto__','constructor','prototype','kind','keys','cid','name','mcount','last_ts','view_live_only','view_units'].includes(k))continue;
   if(!d.keys.includes(k))d.keys.push(k);d[k]=v;
+  if(k===key){console.warn('RTDB BV/MID collision',k);continue;}
+  let b=AL[k];
+  if(b&&(b.kind!=='bv'||b.cid!==cid||b.source_mid!==m.mid)){console.warn('RTDB BV collision',k);continue;}
+  if(!b)b=AL[k]={kind:'bv',name:k,mid:k,cid,source_mid:m.mid,keys:['value'],mcount:0};
+  b.value=v;b.ts=m.ts;b.last_ts=m.ts;b.mcount++;
+  EE.emit('obs.live.metric',{mid:k,kind:'bv'});
  }
  d.ts=m.ts;d.last_ts=m.ts;d.mtype=m.type;d.mcount++;
  EE.emit('obs.live.metric',{mid:key,kind:'mid'});
