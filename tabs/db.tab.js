@@ -22,7 +22,7 @@ panel.innerHTML=`<style>
 .dbv10 .pane select{width:100%;min-width:0}
 .dbv10 .path{overflow-wrap:anywhere;font-size:0.85em}
 .dbv10 .tree .core-tree-root{font-weight:bold}
-</style><div class="dbv10"><div class="bar"><button data-op="toggle">Show target panel</button><button data-op="copy-right" hidden>Copy →</button><span class="status">Not connected</span></div><div class="work"><div class="pane primary"><strong>Source</strong><select class="server"></select><div class="bar"><button data-op="connect">Connect</button><button data-op="refresh">Refresh</button><span class="count"></span></div><div class="path">/</div><div class="tree"></div></div><div class="edit"><div class="bar"><button data-op="new">New</button><button data-op="upload">Upload JSON</button><input class="db-file" type="file" accept=".json,application/json" hidden><button data-op="save">Save</button><button data-op="delete">Delete</button><button data-op="reload">Reload document</button><button data-op="unload">Unload</button></div><input class="id" placeholder="/path/document"><textarea spellcheck="false" placeholder="Select a document in Source"></textarea></div><div class="pane transfer" hidden><strong>Target</strong><select class="server"></select><div class="bar"><button data-op="left-connect">Connect</button><button data-op="left-refresh">Refresh</button><span class="count"></span></div><div class="path">/</div><div class="tree"></div></div></div></div>`;
+</style><div class="dbv10"><div class="bar"><button data-op="toggle">Show target panel</button><button data-op="copy-right" hidden>Copy →</button><span class="status">Not connected</span></div><div class="work"><div class="pane primary"><strong>Source</strong><span class="server"></span><div class="bar"><button data-op="connect">Load index</button><button data-op="refresh">Refresh</button><span class="count"></span></div><div class="path">/</div><div class="tree"></div></div><div class="edit"><div class="bar"><button data-op="new">New</button><button data-op="upload">Upload JSON</button><input class="db-file" type="file" accept=".json,application/json" hidden><button data-op="save">Save</button><button data-op="delete">Delete</button><button data-op="reload">Reload document</button><button data-op="unload">Unload</button></div><input class="id" placeholder="/path/document"><textarea spellcheck="false" placeholder="Select a document in Source"></textarea></div><div class="pane transfer" hidden><strong>Target</strong><span class="server"></span><div class="bar"><button data-op="left-connect">Load index</button><button data-op="left-refresh">Refresh</button><span class="count"></span></div><div class="path">/</div><div class="tree"></div></div></div></div>`;
 const q=s=>panel.querySelector(s),editor=q("textarea"),idBox=q(".id");
 let selected=null,baseline="",busy=false;
 const status=s=>q(".status").textContent=s;
@@ -62,22 +62,22 @@ async function run(fn){
  try{await fn();}catch(e){status(String(e.message||e));}finally{busy=false;}
 }
 function detach(p){p.unsubscribe?.();p.unsubscribe=null;p.client=null;p.target=null;p.pick="/";draw(p);}
+function primaryTarget(){
+ const s=OBS_WS.state();if(s.state!=='connected')return null;
+ return CORE_CONNECTION.servers().find(t=>new URL(t.url).href===new URL(s.url).href)||null;
+}
 function refreshServers(){
- const targets=CORE_CONNECTION.servers();
+ const target=primaryTarget();
  for(const p of [left,middle]){
-  const previous=p.server.value;
-  p.server.replaceChildren();
-  const empty=document.createElement("option");empty.value="";empty.textContent="Select a known server";p.server.append(empty);
-  for(const t of targets){const option=document.createElement("option");option.value=t.cid;option.textContent=(t.name||t.id||t.cid)+" · "+t.url;p.server.append(option);}
-  p.server.value=targets.some(t=>t.cid===previous)?previous:"";
-  if(p.target&&!targets.some(t=>t.cid===p.target.cid&&t.url===p.target.url)){detach(p);status("Server no longer available from Live List; reconnect to continue");}
+  p.server.textContent=target?(target.name||target.cid)+' · '+target.url:'Connect in About';
+  if(p.target&&(!target||target.cid!==p.target.cid||target.url!==p.target.url)){detach(p);status("Primary connection changed; reload index");}
  }
 }
 function need(p){if(!p.client)throw Error("Connect "+(p.primary?"Source":"Target")+" first");return p.client;}
 async function connect(p){
  if(p.primary&&!guard())return;
- const target=CORE_CONNECTION.servers().find(t=>t.cid===p.server.value);
- if(!target)throw Error("Select a known server from About Live List");
+ const target=primaryTarget();
+ if(!target)throw Error("Connect the primary server in About first");
  detach(p);if(p.primary)clear();
  p.target=target;const c=p.client=CORE_FFDB.open(target.url,target.mode,OBS_WS);
  p.unsubscribe=c.subscribe(e=>{

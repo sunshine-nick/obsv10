@@ -4,14 +4,13 @@ const devcon = globalThis.devcon;
 devcon.innerHTML = `
   <style>
     .devcon { height:100%; min-height:0; padding:12px; display:grid;
-      grid-template-rows:auto minmax(0,1fr); gap:10px; font-size:var(--fs_panel); }
+      grid-template-rows:minmax(0,1fr); gap:10px; font-size:var(--fs_panel); }
     .dc-top { display:flex; gap:10px; min-width:0; }
     .dc-top .dc-target { flex:1; }
     .dc-target,.dc-panel { border:1px solid var(--border); border-radius:10px;
       background:var(--bg2); padding:12px; min-width:0; }
-    .dc-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr)
-      minmax(0,1fr) minmax(0,1fr); gap:10px; min-height:0; }
-    .dc-grid.console-closed { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .dc-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr); gap:10px; min-height:0; }
+    .dc-center {display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:10px;min-height:0;min-width:0;} .dc-grid.console-closed .dc-center {grid-template-rows:minmax(0,1fr);}
     .dc-grid.console-closed .dc-console { display:none; }
     .dc-panel { display:flex; flex-direction:column; min-height:0; }
     .dc-panel h3 { margin:0 0 8px; }
@@ -34,17 +33,12 @@ devcon.innerHTML = `
     }
   </style>
   <div class="devcon">
-    <div class="dc-top">
-      <section class="dc-target" aria-label="HIRS connection"></section>
-      <label class="dc-console-control"><input class="dc-console-toggle" type="checkbox"
-        aria-controls="dc-console" aria-expanded="false"> Console</label>
-    </div>
     <div class="dc-grid console-closed">
       <section class="dc-panel dc-log" aria-label="Event log"></section>
-      <section class="dc-panel dc-console" id="dc-console"><h3>Console · USB / WS</h3>
-        <p class="dc-placeholder">Console service not yet ported to the shared V10 connection.</p>
-      </section>
-      <section class="dc-panel dc-active-list" aria-label="Active list"></section>
+      <div class="dc-center">
+        <section class="dc-panel dc-chart"><div style="display:flex;align-items:center;justify-content:space-between"><h3>Chart</h3><label class="dc-console-control"><input class="dc-console-toggle" type="checkbox" aria-controls="dc-console" aria-expanded="false"> Console</label></div><div class="dc-chart-content" style="flex:1;min-height:0"></div></section>
+        <section class="dc-panel dc-console" id="dc-console"></section>
+      </div>
       <section class="dc-panel dc-rtdb" aria-label="RTDB tree"></section>
     </div>
   </div>

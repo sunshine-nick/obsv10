@@ -2,7 +2,7 @@
 (function () {
   const host = devcon.querySelector('.dc-rtdb');
   host.innerHTML = `
-    <div class="dc-rtdb-heading"><h3>RTDB tree</h3><button class="dc-rtdb-redraw" type="button" title="Rebuild the tree from the current OBS RTDB">Clear / redraw</button></div>
+    <div class="dc-rtdb-heading"><h3>RTDB</h3><select class="dc-rtdb-view"><option value="mid">MID tree</option><option value="bv">BV tree</option></select><button class="dc-rtdb-redraw" type="button" title="Rebuild the tree from the current OBS RTDB">Clear / redraw</button></div>
     <p class="dc-rtdb-scope">OBS live RTDB · current metric values only</p>
     <div class="dc-rtdb-scroll" role="tree" aria-label="RTDB properties"></div>
     <style>
@@ -43,6 +43,10 @@
   `;
   const list = host.querySelector('.dc-rtdb-scroll');
   const documents = new Map();
+  let view='mid';
+  const selected=new Set();
+  globalThis.OBS_CHART_SELECTION=selected;
+  host.querySelector('.dc-rtdb-view').onchange=e=>{view=e.target.value;redrawTree();};
   const isBranch = value => value !== null && typeof value === 'object';
   const keysOf = value => Array.isArray(value) ?
     Array.from({ length:value.length }, (_, index) => String(index)) : Object.keys(value);
@@ -169,12 +173,21 @@
   function updateDocumentLabel(node,mid) {
     const doc=OBS_LIVE_RTDB.AL[mid];
     const label=node.el.querySelector('.dc-rtdb-key');
-    label.textContent=(doc.cid || '------') + ' : ' + mid + ' · ' + (doc.name || mid);
+    label.textContent=mid;
     node.el.querySelector('summary').title=label.textContent;
   }
   function addDocument(mid) {
     if (documents.has(mid)) return;
     const doc = OBS_LIVE_RTDB.AL[mid];
+    if(!doc||doc.kind!==view)return;
+    if(view==='bv'){
+      const row=document.createElement('div');row.className='dc-rtdb-doc';row.style.cssText='display:flex;align-items:center;gap:6px;padding:5px 0';
+      const check=document.createElement('input');check.type='checkbox';check.checked=selected.has(mid);
+      check.onchange=()=>{if(check.checked)selected.add(mid);else selected.delete(mid);IRIS_EE.emit('obs.chart.selection');};
+      const name=document.createElement('span');name.className='dc-rtdb-key';name.textContent=mid;name.style.flex='1';
+      const value=document.createElement('span');value.textContent=valueText(doc.value);row.append(check,name,value);list.append(row);
+      documents.set(mid,{flat:true,value});list.querySelector('.dc-rtdb-empty-message')?.remove();return;
+    }
     if (typeof doc.view_live_only !== 'boolean') doc.view_live_only = true;
     if (typeof doc.view_units !== 'boolean') doc.view_units = true;
     const node = makeNode(mid, () => OBS_LIVE_RTDB.AL[mid], doc, true);
@@ -232,18 +245,18 @@
     if (!documents.size) {
       const empty = document.createElement('div');
       empty.className = 'dc-rtdb-empty dc-rtdb-empty-message';
-      empty.textContent = 'Waiting for RTDB documents';
+      empty.textContent = view==='bv'?'Waiting for BV metrics':'Waiting for MID metrics';
       list.appendChild(empty);
     }
   }
   host.querySelector('.dc-rtdb-redraw').addEventListener('click', redrawTree);
   redrawTree();
 
-  IRIS_EE.on('obs.live.reset',redrawTree);
+  IRIS_EE.on('obs.live.reset',()=>{selected.clear();redrawTree();IRIS_EE.emit('obs.chart.selection');});
   IRIS_EE.on('obs.live.metric',metric=>{
     const mid=metric.mid;
     if(!documents.has(mid)){addDocument(mid);return;}
-    const node=documents.get(mid);updateDocumentLabel(node,mid);
+    const node=documents.get(mid);if(node.flat){node.value.textContent=valueText(OBS_LIVE_RTDB.AL[mid].value);return;}updateDocumentLabel(node,mid);
     if(node.el.open)refreshOpen(node);
   });
 })();
