@@ -1,10 +1,10 @@
 // CORE V10 browser connection/LL service. About owns the primary connection.
 (function(){
 "use strict";
-let engine, ll, assemble, rootCID="", rootURL="", inventory=new Map(), access=new Map();
+let engine, ll, assemble, rootCID="", rootURL="", inventory=new Map(), access=new Map(), observed=new Map();
 const listeners=new Set();
 function notify(){for(const fn of listeners)try{fn();}catch(e){console.error(e);}}
-function reset(){ll.clear();inventory.clear();access.clear();rootCID="";assemble=NEXUS_WIRE.createREGAssembler();}
+function reset(){ll.clear();inventory.clear();access.clear();observed.clear();rootCID="";assemble=NEXUS_WIRE.createREGAssembler();}
 function configure(events){
  engine=events;
  ll=NEXUS_LL.createLiveList({observer:true,monotonic:()=>performance.now(),onChange:notify});
@@ -28,7 +28,8 @@ function configure(events){
   if(!["inventory.reset","inventory.entry","inventory.end","ll.entry"].includes(m.event))return;
   try{m=assemble(m);if(!m)return;}catch(err){console.error("LL transfer",err);return;}
   if(m.event==="inventory.reset")inventory.clear();
-  if(m.event==="inventory.entry"&&m.data)inventory.set(m.data.cid||m.data.id,m.data);
+  if(m.event==="inventory.entry"&&m.data)inventory.set(m.data.id||m.data.cid,m.data);
+  if(m.event==="ll.entry"&&m.data?.relationship){observed.set(m.data.id,m.data);notify();return;}
   if(m.event==="ll.entry"&&m.data){
    if(["HIRS","HERMES"].includes(String(m.data.type).toUpperCase()))rootCID=m.data.cid;
    if(m.data.cid)access.set(m.data.cid,{ip:m.data.ip,port:m.data.access_port});
@@ -45,11 +46,12 @@ function expected(){
  return sorted([...inventory.values()].map(r=>({...r})));
 }
 function rows(){
- return sorted(ll.snapshot().map(r=>({...r,access_port:access.get(r.cid)?.ip===r.ip?access.get(r.cid).port:null})));
+ return sorted([...ll.snapshot().map(r=>({...r,access_port:access.get(r.cid)?.ip===r.ip?access.get(r.cid).port:null})),...observed.values()]);
 }
 function servers(){
  if(OBS_WS.state().state!=="connected")return [];
  return rows().flatMap(r=>{
+  if(r.relationship)return [];
   const type=String(r.type||"").toUpperCase(),hermes=type==="HIRS"||type==="HERMES",janus=type==="S3"||type==="JANUS";
   const ip=r.ip||r.address;
   if((!hermes&&!janus)||!ip||r.health==="lost"||r.verification==="duplicate CID"||r.enabled===false||r.accepted===false)return [];
