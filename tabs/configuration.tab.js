@@ -2,16 +2,21 @@
 "use strict";
 const panel=inittab("configuration","Configuration");
 panel.innerHTML=`<style>
-.cfgv10{height:100%;display:grid;grid-template-columns: minmax(145px,19%) minmax(145px,19%) minmax(0,1fr);font-size:var(--fs_panel)}
-.cfgv10 nav{padding:12px;border-right:1px solid var(--border);overflow:auto}
+.cfgv10{--path1:color-mix(in srgb,var(--bg2) 88%,#d98a42 12%);--path2:color-mix(in srgb,var(--bg2) 76%,#d98a42 24%);height:100%;display:grid;grid-template-columns:minmax(145px,19%) minmax(145px,19%) minmax(0,1fr);font-size:var(--fs_panel);min-height:0}
+.cfgv10 nav{padding:12px 0 12px 12px;overflow:auto;min-height:0}
 .cfgv10 .node{margin-bottom:8px}.cfgv10 .name{padding:4px 0}
 .cfgv10 .page{display:block;width:100%;text-align:left;padding:5px 0 5px 20px;font:inherit;color:inherit;background:transparent;border:0;cursor:pointer}
 .cfgv10 .offline{opacity:.42}.cfgv10 .page:disabled{cursor:default}
-.cfgv10 .selected{background:var(--muted);color:var(--acc3)}
-.cfgv10 .features,.cfgv10 .editor{padding:12px;overflow:auto;min-width:0}
-.cfgv10 .features{border-right:1px solid var(--border)}
+.cfgv10 .page.selected{background:var(--path1);border-radius:5px 0 0 5px;color:var(--text)}
+.cfgv10 .features{padding:12px 0 12px 8px;overflow:auto;min-width:0;min-height:0}
+.cfgv10.active .features,.cfgv10.active .workspace{background:var(--path1)}
+.cfgv10 .workspace{position:relative;min-width:0;min-height:0;overflow:hidden}
+.cfgv10 .editor{position:absolute;left:0;top:0;width:max-content;max-width:calc(100% - 12px);max-height:calc(100% - 16px);min-width:min(270px,calc(100% - 12px));box-sizing:border-box;padding:12px 16px;overflow:auto;background:var(--path2);border-radius:0 6px 6px 0}
+.cfgv10 .editor:empty{display:none}
+.cfgv10 .bridge{position:absolute;left:0;width:10px;background:var(--path2);pointer-events:none}
+.cfgv10 .bridge[hidden]{display:none}
 .cfgv10 .feature{display:block;width:100%;text-align:left;padding:6px 8px;font:inherit;color:inherit;background:transparent;border:0;cursor:pointer}
-.cfgv10 .feature.offline{opacity:.42}.cfgv10 .feature.selected{background:var(--muted);color:var(--acc3)}
+.cfgv10 .feature.offline{opacity:.42}.cfgv10 .feature.selected{background:var(--path2);color:var(--text);border-radius:5px 0 0 5px;opacity:1}.cfgv10 .feature.selected.offline{color:var(--text2)}
 .cfgv10 .editor h3{margin:0 0 12px}.cfgv10 .editor p{color:var(--text2);font-size:.9em}
 .cfgv10 .field{display:grid;grid-template-columns:minmax(120px,1fr) minmax(100px,1fr);align-items:center;gap:12px;padding:7px 0;border-bottom:1px solid var(--border)}
 .cfgv10 .field input:not([type=checkbox]),.cfgv10 .field select{min-width:0;width:100%;font:inherit;color:var(--text);background:var(--bg2);border:1px solid var(--border);padding:5px}
@@ -22,8 +27,24 @@ panel.innerHTML=`<style>
 .cfgv10 .editor .section{display:flex;justify-content:space-between;align-items:center;margin-top:16px}
 .cfgv10 .editor .section h4{margin:0}
 .cfgv10 .editor .note{font-size:.85em;color:var(--text2)}
-</style><div class="cfgv10"><nav aria-label="Devices"></nav><div class="features" aria-label="Features"></div><div class="editor" aria-label="Feature editor"></div></div>`;
+</style><div class="cfgv10"><nav aria-label="Devices"></nav><div class="features" aria-label="Features"></div><div class="workspace"><div class="bridge" hidden></div><div class="editor" aria-label="Feature editor"></div></div></div>`;
 const nav=panel.querySelector("nav"),featurePane=panel.querySelector(".features"),out=panel.querySelector(".editor");
+const layout=panel.querySelector(".cfgv10"),workspace=panel.querySelector(".workspace"),bridge=panel.querySelector(".bridge");
+function positionEditor(){
+ const selectedFeature=featurePane.querySelector(".feature.selected");
+ bridge.hidden=true;
+ if(!selectedFeature||!out.childElementCount||!workspace.clientHeight){out.style.top="8px";return;}
+ const bounds=workspace.getBoundingClientRect(),row=selectedFeature.getBoundingClientRect();
+ const center=row.top+row.height/2-bounds.top;
+ if(center<0||center>bounds.height){out.style.top=center<0?"8px":Math.max(8,bounds.height-out.offsetHeight-8)+"px";return;}
+ const top=Math.max(8,Math.min(center-out.offsetHeight/2,bounds.height-out.offsetHeight-8));
+ out.style.top=top+"px";
+ bridge.style.top=Math.max(0,Math.min(center,top+out.offsetHeight/2)-row.height/2)+"px";
+ bridge.style.height=Math.abs(center-(top+out.offsetHeight/2))+row.height+"px";
+ bridge.hidden=false;
+}
+const resize=new ResizeObserver(positionEditor);resize.observe(workspace);resize.observe(out);
+featurePane.addEventListener("scroll",positionEditor,{passive:true});
 let draft=null,expectedDraft=null,expectedError="",chosen="",activeNode=null;
 const drafts=new Map();
 let selected="",signature="",inventory=[],inventoryRoot="",generation=0;
@@ -58,7 +79,7 @@ function refresh(){
  const list=model(),next=JSON.stringify(list);
  if(next===signature)return;signature=next;
  if(selected&&!list.some(r=>r.key===selected&&r.online)){selected="";generation++;featurePane.replaceChildren();out.replaceChildren();}
- nav.replaceChildren();
+ layout.classList.toggle("active",!!selected);nav.replaceChildren();
  for(const r of list){
   const node=document.createElement("div");node.className="node"+(r.online?"":" offline");
   const name=document.createElement("div");name.className="name";name.textContent=r.name;
@@ -92,7 +113,7 @@ function featureList(){
  const items=[["identity","ID"],...Object.keys(draft.features).map(k=>[k,k])];
  for(const [key,label] of items){
   const b=el("button",label,"feature"+(key===chosen?" selected":"")+(key!=="identity"&&!draft.features[key]?" offline":""));
-  b.type="button";b.onclick=()=>{chosen=key;featureList();editor();};featurePane.append(b);
+  b.type="button";b.onclick=()=>{chosen=key;featureList();editor();positionEditor();};featurePane.append(b);
  }
 }
 function listEditor(host,arr,kind){
@@ -110,7 +131,7 @@ function listEditor(host,arr,kind){
  }
 }
 function editor(){
- out.replaceChildren();if(!draft||!chosen)return;
+ out.replaceChildren();bridge.hidden=true;if(!draft||!chosen)return;
  out.append(el("h3",chosen==="identity"?"ID":chosen));
  if(chosen==="identity"){
   for(const k of Object.keys(draft.identity||{}))field(out,draft.identity,k,k,true);
