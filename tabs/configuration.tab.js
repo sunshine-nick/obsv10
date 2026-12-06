@@ -27,6 +27,12 @@ panel.innerHTML=`<style>
 .cfgv10 .editor .section{display:flex;justify-content:space-between;align-items:center;margin-top:16px}
 .cfgv10 .editor .section h4{margin:0}
 .cfgv10 .editor .note{font-size:.85em;color:var(--text2)}
+.cfgv10 .page.selected,.cfgv10 .feature.selected{color:var(--acc3);font-weight:600;border-radius:8px 0 0 8px}
+.cfgv10.active .features{border-radius:8px 0 0 8px}
+.cfgv10.active .workspace{border-radius:0 10px 10px 0}
+.cfgv10 .editor{border-radius:10px}
+.cfgv10 .bridge{border-radius:0 5px 5px 0}
+.cfgv10 .editor .field input:not([type=checkbox]),.cfgv10 .editor .field select,.cfgv10 .editor button{border-radius:6px}
 </style><div class="cfgv10"><nav aria-label="Devices"></nav><div class="features" aria-label="Features"></div><div class="workspace"><div class="bridge" hidden></div><div class="editor" aria-label="Feature editor"></div></div></div>`;
 const nav=panel.querySelector("nav"),featurePane=panel.querySelector(".features"),out=panel.querySelector(".editor");
 const layout=panel.querySelector(".cfgv10"),workspace=panel.querySelector(".workspace"),bridge=panel.querySelector(".bridge");
