@@ -33,6 +33,26 @@ panel.innerHTML=`<style>
 .cfgv10 .editor{border-radius:10px}
 .cfgv10 .bridge{border-radius:0 5px 5px 0}
 .cfgv10 .editor .field input:not([type=checkbox]),.cfgv10 .editor .field select,.cfgv10 .editor button{border-radius:6px}
+.cfgv10{--path3:color-mix(in srgb,var(--bg2) 64%,#d98a42 36%)}
+.cfgv10 .editor .featurehead{display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:26px}
+.cfgv10 .editor .featurehead h3{margin:0}
+.cfgv10 .editor .featurehead label{display:flex;align-items:center;gap:8px;font-size:.85em}
+.cfgv10 .editor.nested{display:grid;grid-template-columns:minmax(180px,auto) minmax(0,1fr);padding:0;background:transparent;overflow:auto;align-items:start;gap:0;min-width:0}
+.cfgv10 .editor.nested .master{background:var(--path2);border-radius:10px;padding:12px 0 12px 16px;min-width:0}
+.cfgv10 .master .featurehead,.cfgv10 .master .field,.cfgv10 .master .section,.cfgv10 .master .note{margin-right:16px}
+.cfgv10 .editor .itemrow{display:flex;align-items:center;gap:12px;padding:4px 12px 4px 4px;border-radius:6px 0 0 6px}
+.cfgv10 .editor .itemrow button{flex:1;min-width:0;text-align:left;border:0;padding:5px 4px;overflow-wrap:anywhere}
+.cfgv10 .itemrow.selected{background:var(--path3);color:var(--acc3)}
+.cfgv10 .itemrow.selected button{color:var(--acc3);font-weight:600}
+.cfgv10 .itemrow button:disabled{opacity:.45;cursor:default}
+.cfgv10 .itemrow input{flex:none}
+.cfgv10 .itemdetail{background:var(--path3);border-radius:10px;padding:12px 16px;min-width:0;box-sizing:border-box;align-self:start}
+.cfgv10 .itemdetail:empty{display:none}
+.cfgv10 .itemdetail .field{grid-template-columns:minmax(65px,1fr) minmax(70px,1fr);gap:8px}
+.cfgv10 .itemdetail h3{overflow-wrap:anywhere}
+.cfgv10 .editor.nested:not(.has-detail){grid-template-columns:minmax(200px,auto)}
+.cfgv10 .editor.nested.has-detail{width:calc(100% - 12px)}
+.cfgv10 .editor.nested .master .field{grid-template-columns:1fr}
 </style><div class="cfgv10"><nav aria-label="Devices"></nav><div class="features" aria-label="Features"></div><div class="workspace"><div class="bridge" hidden></div><div class="editor" aria-label="Feature editor"></div></div></div>`;
 const nav=panel.querySelector("nav"),featurePane=panel.querySelector(".features"),out=panel.querySelector(".editor");
 const layout=panel.querySelector(".cfgv10"),workspace=panel.querySelector(".workspace"),bridge=panel.querySelector(".bridge");
@@ -51,7 +71,7 @@ function positionEditor(){
 }
 const resize=new ResizeObserver(positionEditor);resize.observe(workspace);resize.observe(out);
 featurePane.addEventListener("scroll",positionEditor,{passive:true});
-let draft=null,expectedDraft=null,expectedError="",chosen="",activeNode=null;
+let draft=null,expectedDraft=null,expectedError="",chosen="",activeNode=null,selectedItem=null;
 const drafts=new Map();
 let selected="",signature="",inventory=[],inventoryRoot="",generation=0;
 const canonical=u=>{try{return new URL(u).href;}catch{return u||"";}};
@@ -119,50 +139,74 @@ function featureList(){
  const items=[["identity","ID"],...Object.keys(draft.features).map(k=>[k,k])];
  for(const [key,label] of items){
   const b=el("button",label,"feature"+(key===chosen?" selected":"")+(key!=="identity"&&!draft.features[key]?" offline":""));
-  b.type="button";b.onclick=()=>{chosen=key;featureList();editor();positionEditor();};featurePane.append(b);
+  b.type="button";b.onclick=()=>{if(chosen!==key)selectedItem=null;chosen=key;featureList();editor();positionEditor();};featurePane.append(b);
  }
 }
+const schemas={
+ servers:{id:"",name:"",type:"HERMES",transport:"colink",url:"ws://",enabled:false,policy:"direct"},
+ devices:{id:"",cid:"",mac:"",type:"JANUS",address:"",enabled:false,accepted:false},
+ policies:{id:"",transport:"",enabled:false,policy:"blocked"}
+};
 function listEditor(host,arr,kind){
- const schemas={
-  servers:{id:"",name:"",type:"HERMES",transport:"colink",url:"ws://",enabled:false,policy:"direct"},
-  devices:{id:"",cid:"",mac:"",type:"JANUS",address:"",enabled:false,accepted:false},
-  policies:{id:"",transport:"",enabled:false,policy:"blocked"}
- };
  const head=el("div",undefined,"section");head.append(el("h4",kind==="servers"?"Expected servers":kind==="devices"?"Expected devices":"Policies"));
- const add=el("button","+ Add");add.onclick=()=>{arr.push({...schemas[kind]});editor();out.querySelector("details:last-of-type")?.setAttribute("open","");};head.append(add);host.append(head);
- for(const [i,row] of arr.entries()){
-  const details=el("details"),summary=el("summary",row.name||row.id||"New entry");details.append(summary);
-  for(const k of Object.keys({...schemas[kind],...row})){if(!(k in row))continue;field(details,row,k);}
-  const del=el("button","Delete");del.onclick=()=>{if(confirm("Delete this draft entry?")){arr.splice(i,1);editor();}};details.append(del);host.append(details);
+ const add=el("button","+ Add");add.onclick=()=>{const row={...schemas[kind]};arr.push(row);selectedItem=null;editor();};head.append(add);host.append(head);
+ for(const row of arr){
+  const line=el("div",undefined,"itemrow"+(selectedItem?.row===row?" selected":""));
+  const button=el("button",row.name||row.id||"New entry");button.type="button";button.disabled=row.enabled!==true;
+  button.onclick=()=>{selectedItem=selectedItem?.row===row?null:{row,arr,kind};editor();};
+  const toggle=el("input");toggle.type="checkbox";toggle.checked=row.enabled===true;toggle.setAttribute("aria-label","Enable "+(row.name||row.id||"entry"));
+  toggle.onchange=()=>{row.enabled=toggle.checked;if(!row.enabled&&selectedItem?.row===row)selectedItem=null;editor();};
+  line.append(button,toggle);host.append(line);
  }
+}
+function itemEditor(host){
+ if(!selectedItem)return;
+ const {row,arr,kind}=selectedItem;
+ if(!arr.includes(row)||!row.enabled){selectedItem=null;return;}
+ host.append(el("h3",row.name||row.id||"New entry"));
+ for(const k of Object.keys({...schemas[kind],...row})){if(k!=="enabled"&&k in row)field(host,row,k);}
+ const del=el("button","Delete");del.onclick=()=>{if(confirm("Delete this draft entry?")){arr.splice(arr.indexOf(row),1);selectedItem=null;editor();}};host.append(del);
+}
+function alignDetail(){
+ const row=out.querySelector(".itemrow.selected"),detail=out.querySelector(".itemdetail");
+ if(!row||!detail||!detail.childElementCount)return;
+ const master=out.querySelector(".master");
+ detail.style.marginTop="0px";
+ const center=row.offsetTop+row.offsetHeight/2;
+ detail.style.marginTop=Math.max(0,Math.min(center-detail.offsetHeight/2,Math.max(0,master.offsetHeight-detail.offsetHeight)))+"px";
 }
 function editor(){
- out.replaceChildren();bridge.hidden=true;if(!draft||!chosen)return;
- out.append(el("h3",chosen==="identity"?"ID":chosen));
+ out.replaceChildren();out.classList.remove("nested","has-detail");bridge.hidden=true;if(!draft||!chosen)return;
+ const nested=activeNode.platform==="hermes"&&draft.features[chosen]&&["live_list","orchestration"].includes(chosen);
+ const host=nested?el("div",undefined,"master"):out;
+ if(nested){out.classList.add("nested");out.append(host);}
+ const header=el("div",undefined,"featurehead");header.append(el("h3",chosen==="identity"?"ID":chosen));host.append(header);
  if(chosen==="identity"){
-  for(const k of Object.keys(draft.identity||{}))field(out,draft.identity,k,k,true);
-  out.append(el("p","Identity reference; changes are not applied.","note"));return;
+  for(const k of Object.keys(draft.identity||{}))field(host,draft.identity,k,k,true);
+  host.append(el("p","Identity reference; changes are not applied.","note"));return;
  }
- const enable=el("label",undefined,"field"),input=el("input");input.type="checkbox";input.checked=draft.features[chosen];input.disabled=mandatory.has(chosen)||activeNode.platform!=="hermes";
- enable.append(el("span",mandatory.has(chosen)?"Enabled (mandatory)":"Enabled"),input);input.onchange=()=>{draft.features[chosen]=input.checked;featureList();editor();};out.append(enable);
+ const enable=el("label"),input=el("input");input.type="checkbox";input.checked=draft.features[chosen];input.disabled=mandatory.has(chosen)||activeNode.platform!=="hermes";
+ enable.append(el("span",mandatory.has(chosen)?"Mandatory":"Enabled"),input);input.onchange=()=>{draft.features[chosen]=input.checked;selectedItem=null;featureList();editor();};header.append(enable);
  if(!draft.features[chosen])return;
  const cfg=draft.config?.[chosen];
  if(activeNode.platform!=="hermes"){
-  if(cfg)out.append(el("pre",JSON.stringify(cfg,null,2)));else out.append(el("p","No parameters in the current Janus32 reference."));
-  out.append(el("p","Janus32 reference only; runtime refactoring follows Hermes.","note"));return;
+  if(cfg)host.append(el("pre",JSON.stringify(cfg,null,2)));else host.append(el("p","No parameters in the current Janus32 reference."));
+  host.append(el("p","Janus32 reference only; runtime refactoring follows Hermes.","note"));return;
  }
- if(cfg)for(const k of Object.keys(cfg)){if(chosen==="orchestration"&&k==="policies")continue;field(out,cfg,k,k,chosen==="live_list"&&k==="expected_document"||chosen==="ffdb"&&k==="directory");}
+ if(cfg)for(const k of Object.keys(cfg)){if(chosen==="orchestration"&&k==="policies")continue;field(host,cfg,k,k,chosen==="live_list"&&k==="expected_document"||chosen==="ffdb"&&k==="directory");}
  if(chosen==="live_list"){
-  if(expectedDraft){listEditor(out,expectedDraft.servers,"servers");listEditor(out,expectedDraft.devices,"devices");}
-  else out.append(el("p",expectedError||"Expected List unavailable."));
+  if(expectedDraft){listEditor(host,expectedDraft.servers,"servers");listEditor(host,expectedDraft.devices,"devices");}
+  else host.append(el("p",expectedError||"Expected List unavailable."));
  }
- else if(chosen==="orchestration"&&Array.isArray(cfg?.policies))listEditor(out,cfg.policies,"policies");
- else if(!cfg)out.append(el("p","No additional parameters."));
- out.append(el("p","Draft only — not saved or applied.","note"));
+ else if(chosen==="orchestration"&&Array.isArray(cfg?.policies))listEditor(host,cfg.policies,"policies");
+ else if(!cfg)host.append(el("p","No additional parameters."));
+ host.append(el("p","Draft only — not saved or applied.","note"));
+ if(nested&&selectedItem){const detail=el("div",undefined,"itemdetail");itemEditor(detail);if(detail.childElementCount){out.classList.add("has-detail");out.append(detail);alignDetail();}}
+ positionEditor();
 }
 async function load(key){
  const r=model().find(r=>r.key===key);if(!r?.online||r.platform==="hermes"&&!r.primary)return;
- selected=key;signature="";refresh();const request=++generation;featurePane.replaceChildren();out.replaceChildren();chosen="";activeNode=r;draft=null;expectedDraft=null;expectedError="";
+ selected=key;signature="";refresh();const request=++generation;featurePane.replaceChildren();out.replaceChildren();chosen="";selectedItem=null;activeNode=r;draft=null;expectedDraft=null;expectedError="";
  try{
   const definitions=await reference();if(request!==generation)return;
   if(drafts.has(key)){const d=drafts.get(key);draft=d.draft;expectedDraft=d.expectedDraft;expectedError=d.expectedError;}
