@@ -110,7 +110,7 @@ function refresh(){
   const node=document.createElement("div");node.className="node"+(r.online?"":" offline");
   const name=document.createElement("div");name.className="name";name.textContent=r.name;
   const page=document.createElement("button");page.type="button";page.className="page"+(r.key===selected?" selected":"");page.textContent="CORE";page.disabled=!r.online||r.platform==="hermes"&&!r.primary;
-  page.onclick=()=>load(r.key);node.append(name,page);nav.append(node);
+  page.onclick=()=>{if(selected===r.key){selected="";chosen="";selectedItem=null;generation++;featurePane.replaceChildren();out.replaceChildren();bridge.hidden=true;signature="";refresh();}else load(r.key);};node.append(name,page);nav.append(node);
  }
 }
 let referenceJob;
@@ -139,7 +139,7 @@ function featureList(){
  const items=[["identity","ID"],...Object.keys(draft.features).map(k=>[k,k])];
  for(const [key,label] of items){
   const b=el("button",label,"feature"+(key===chosen?" selected":"")+(key!=="identity"&&!draft.features[key]?" offline":""));
-  b.type="button";b.onclick=()=>{if(chosen!==key)selectedItem=null;chosen=key;featureList();editor();positionEditor();};featurePane.append(b);
+  b.type="button";b.onclick=()=>{selectedItem=null;chosen=chosen===key?"":key;featureList();editor();positionEditor();};featurePane.append(b);
  }
 }
 const schemas={
