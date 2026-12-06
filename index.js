@@ -12,6 +12,22 @@
  sync();EE.schedule();
  const tick=setInterval(()=>EE.schedule(),EE.tick_ms()),clock=setInterval(sync,30000);
  window.addEventListener("pagehide",()=>{clearInterval(tick);clearInterval(clock);},{once:true});
+ // Hosted OBS uses the serving Hermes; standalone OBS retains its local choice.
+ if(location.protocol==="http:"||location.protocol==="https:"){
+  try{
+   const response=await fetch("./obs-bootstrap.json",{cache:"no-store"});
+   if(response.ok){
+    const config=await response.json();
+    if(Number.isInteger(config.wsPort)&&config.wsPort>0&&config.wsPort<=65535){
+     const endpoint=new URL(location.href);
+     endpoint.protocol=location.protocol==="https:"?"wss:":"ws:";
+     endpoint.port=String(config.wsPort);
+     endpoint.pathname="/";endpoint.search="";endpoint.hash="";
+     globalThis.OBS_HOSTED_PRIMARY=endpoint.href;
+    }
+   }
+  }catch(_){}
+ }
  await require("./tabs/about.tab.js");
  await require("./core/live-rtdb.browser.js");
  await require("./tabs/operations.tab.js");
