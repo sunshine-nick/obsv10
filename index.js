@@ -45,6 +45,7 @@
   updateStatus.title="Document updates received this OBS session | "+latest;
  });
  await require("./ui/tree.browser.js");
+ await require("./tabs/configuration.tab.js");
  await require("./tabs/db.tab.js");
  await require("./tabs/devcon/chart.panel.js");
  await require("./tabs/devcon/simple-console.panel.js");
