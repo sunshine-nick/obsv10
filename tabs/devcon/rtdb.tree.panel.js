@@ -2,7 +2,7 @@
 (function () {
   const host = devcon.querySelector('.dc-rtdb');
   host.innerHTML = `
-    <div class="dc-rtdb-heading"><h3>RTDB</h3><select class="dc-rtdb-view"><option value="mid">MID tree</option><option value="bv">BV tree</option></select><button class="dc-rtdb-redraw" type="button" title="Rebuild the tree from the current OBS RTDB">Clear / redraw</button></div>
+    <div class="dc-rtdb-heading"><h3>RTDB</h3><select class="dc-rtdb-view"><option value="mid">MID tree</option><option value="bv" selected>BV tree</option></select><button class="dc-rtdb-redraw" type="button" title="Rebuild the tree from the current OBS RTDB">Clear / redraw</button></div>
     <p class="dc-rtdb-scope">OBS live RTDB · current metric values only</p>
     <div class="dc-rtdb-scroll" role="tree" aria-label="RTDB properties"></div>
     <style>
