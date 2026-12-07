@@ -3,6 +3,7 @@
   const host = devcon.querySelector('.dc-rtdb');
   host.innerHTML = `
     <div class="dc-rtdb-heading"><h3>RTDB</h3><select class="dc-rtdb-view"><option value="mid">MID tree</option><option value="bv" selected>BV tree</option></select><button class="dc-rtdb-redraw" type="button" title="Rebuild the tree from the current OBS RTDB">Clear / redraw</button></div>
+    <label class="dc-rtdb-filter" style="display:flex;align-items:center;gap:8px;margin-bottom:8px">Device <select class="dc-rtdb-device" aria-label="Filter BV metrics by device"><option value="">All devices</option></select></label>
     <p class="dc-rtdb-scope">OBS live RTDB · current metric values only</p>
     <div class="dc-rtdb-scroll" role="tree" aria-label="RTDB properties"></div>
     <style>
@@ -43,7 +44,21 @@
   `;
   const list = host.querySelector('.dc-rtdb-scroll');
   const documents = new Map();
-  let view='mid';
+  let view='bv';
+  const filter=host.querySelector('.dc-rtdb-device');
+  const filterLabel=host.querySelector('.dc-rtdb-filter');
+  let device='';
+  function updateDevices(){
+    const names=new Map();
+    for(const d of [...CORE_CONNECTION.expected(),...CORE_CONNECTION.rows()])if(d.cid)names.set(d.cid,d.name||d.id||d.cid);
+    const ids=[...new Set(Object.values(OBS_LIVE_RTDB.AL).filter(d=>d.kind==='bv').map(d=>d.cid))].sort((a,b)=>(names.get(a)||a).localeCompare(names.get(b)||b));
+    if(device&&!ids.includes(device))device='';
+    const options=[['','All devices'],...ids.map(cid=>[cid,(names.get(cid)||cid)+' ('+cid+')'])];
+    if(JSON.stringify(options)!==filter.dataset.options){filter.replaceChildren(...options.map(([value,label])=>new Option(label,value)));filter.dataset.options=JSON.stringify(options);}
+    filter.value=device;
+    filterLabel.style.display=view==='bv'?'flex':'none';
+  }
+  filter.onchange=()=>{device=filter.value;redrawTree();};
   const selected=new Set();
   globalThis.OBS_CHART_SELECTION=selected;
   host.querySelector('.dc-rtdb-view').onchange=e=>{view=e.target.value;redrawTree();};
@@ -179,7 +194,7 @@
   function addDocument(mid) {
     if (documents.has(mid)) return;
     const doc = OBS_LIVE_RTDB.AL[mid];
-    if(!doc||doc.kind!==view)return;
+    if(!doc||doc.kind!==view||(view==='bv'&&device&&doc.cid!==device))return;
     if(view==='bv'){
       const row=document.createElement('div');row.className='dc-rtdb-doc';row.style.cssText='display:flex;align-items:center;gap:6px;padding:5px 0';
       const check=document.createElement('input');check.type='checkbox';check.checked=selected.has(mid);
@@ -239,6 +254,7 @@
     }
   }
   function redrawTree() {
+    updateDevices();
     list.replaceChildren();
     documents.clear();
     for (const mid of Object.keys(OBS_LIVE_RTDB.AL)) addDocument(mid);
@@ -252,9 +268,10 @@
   host.querySelector('.dc-rtdb-redraw').addEventListener('click', redrawTree);
   redrawTree();
 
-  IRIS_EE.on('obs.live.reset',()=>{selected.clear();redrawTree();IRIS_EE.emit('obs.chart.selection');});
+  IRIS_EE.on('obs.live.reset',()=>{selected.clear();device='';redrawTree();IRIS_EE.emit('obs.chart.selection');});
   IRIS_EE.on('obs.live.metric',metric=>{
     const mid=metric.mid;
+    if(metric.kind==='bv')updateDevices();
     if(!documents.has(mid)){addDocument(mid);return;}
     const node=documents.get(mid);if(node.flat){node.value.textContent=valueText(OBS_LIVE_RTDB.AL[mid].value);return;}updateDocumentLabel(node,mid);
     if(node.el.open)refreshOpen(node);
