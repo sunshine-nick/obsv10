@@ -143,18 +143,18 @@ function featureList(){
  }
 }
 const schemas={
- servers:{id:"",name:"",type:"HERMES",transport:"colink",url:"ws://",enabled:false,policy:"direct"},
+ servers:{id:"",name:"",type:"APP",cid:"",mac:"",direction:"inbound",transport:"colink",url:"",enabled:false,policy:"direct"},
  devices:{name:"",cid:"",mac:"",type:"JANUS",address:"",transport:"udp",enabled:false},
  policies:{id:"",transport:"",enabled:false,policy:"blocked"}
 };
 function listEditor(host,arr,kind){
  const head=el("div",undefined,"section");head.append(el("h4",kind==="servers"?"Expected servers":kind==="devices"?"Expected devices":"Policies"));
- const add=el("button","+ Add");add.disabled=kind==="servers";add.onclick=()=>{const row={...schemas[kind]};arr.push(row);selectedItem={row,arr,kind};editor();};head.append(add);host.append(head);
+ const add=el("button","+ Add");add.onclick=()=>{const row={...schemas[kind]};arr.push(row);selectedItem={row,arr,kind};editor();};head.append(add);host.append(head);
  for(const row of arr){
   const line=el("div",undefined,"itemrow"+(selectedItem?.row===row?" selected":""));
-  const button=el("button",row.name||row.id||"New entry");button.type="button";button.disabled=kind==="servers";
+  const button=el("button",row.name||row.id||"New entry");button.type="button";
   button.onclick=()=>{selectedItem=selectedItem?.row===row?null:{row,arr,kind};editor();};
-  const toggle=el("input");toggle.type="checkbox";toggle.disabled=kind==="servers";toggle.checked=row.enabled===true;toggle.setAttribute("aria-label","Enable "+(row.name||row.id||"entry"));
+  const toggle=el("input");toggle.type="checkbox";toggle.checked=row.enabled===true;toggle.setAttribute("aria-label","Enable "+(row.name||row.id||"entry"));
   toggle.onchange=()=>{row.enabled=toggle.checked;editor();};
   line.append(button,toggle);host.append(line);
  }
@@ -164,6 +164,9 @@ function itemEditor(host){
  const {row,arr,kind}=selectedItem;
  if(!arr.includes(row)){selectedItem=null;return;}
  host.append(el("h3",row.name||row.id||"New entry"));
+ if(kind==="servers"){
+  for(const [k,v] of Object.entries(schemas.servers))if(!(k in row))row[k]=k==="direction"?"outbound":v;
+ }
  for(const k of Object.keys({...schemas[kind],...row})){if(k!=="enabled"&&k in row&&!(kind==="devices"&&["id","accepted"].includes(k)))field(host,row,k,k==="name"?"Name":k);}
  const del=el("button","Delete");del.onclick=()=>{if(confirm("Delete this draft entry?")){arr.splice(arr.indexOf(row),1);selectedItem=null;editor();}};host.append(del);
 }
@@ -195,7 +198,7 @@ function editor(){
  }
  if(cfg)for(const k of Object.keys(cfg)){if(chosen==="orchestration"&&k==="policies")continue;field(host,cfg,k,k,chosen==="live_list"&&k==="expected_document"||chosen==="ffdb"&&k==="directory");}
  if(chosen==="live_list"){
-  if(expectedDraft){listEditor(host,expectedDraft.servers,"servers");listEditor(host,expectedDraft.devices,"devices");const save=el("button","Save and apply");save.disabled=!!pendingSave;save.onclick=saveExpected;host.append(save);host.append(el("p",saveStatus||"Device changes apply immediately. Server links are read-only here for now.","note"));}
+  if(expectedDraft){listEditor(host,expectedDraft.servers,"servers");listEditor(host,expectedDraft.devices,"devices");const save=el("button","Save and apply");save.disabled=!!pendingSave;save.onclick=saveExpected;host.append(save);host.append(el("p",saveStatus||"Device and inbound APP acceptance changes apply immediately. Outbound server link changes require a Hermes restart.","note"));}
   else host.append(el("p",expectedError||"Expected List unavailable."));
  }
  else if(chosen==="orchestration"&&Array.isArray(cfg?.policies))listEditor(host,cfg.policies,"policies");
@@ -219,7 +222,7 @@ async function load(key){
      const c=CORE_FFDB.open(t.url,t.mode,OBS_WS),data=await c.get(ID);
      if(request!==generation)return;
      if(!Array.isArray(data.devices)||data.servers!==undefined&&!Array.isArray(data.servers))throw Error("Invalid Expected List");
-     expectedDraft={...data,servers:data.servers||[],devices:data.devices.map(d=>({...d,name:d.name||d.id||d.cid}))};
+     expectedDraft={...data,servers:(data.servers||[]).map(e=>({...e,direction:e.direction||"outbound"})),devices:data.devices.map(d=>({...d,name:d.name||d.id||d.cid}))};
     }catch(e){if(request!==generation)return;expectedError=e.message||String(e);}
    }else{
     // Do not standardise Janus32 yet; show its existing sections where a feature owns them.
