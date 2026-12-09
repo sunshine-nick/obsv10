@@ -2,7 +2,7 @@
 "use strict";
 const panel=inittab("configuration","Configuration");
 panel.innerHTML=`<style>
-.cfgv10{--path1:color-mix(in srgb,var(--bg2) 88%,#d98a42 12%);--path2:color-mix(in srgb,var(--bg2) 76%,#d98a42 24%);height:100%;display:grid;grid-template-columns:minmax(145px,19%) minmax(145px,19%) minmax(0,1fr);font-size:var(--fs_panel);min-height:0}
+.cfgv10{--path1:color-mix(in srgb,var(--bg2) 88%,#d98a42 12%);--path2:color-mix(in srgb,var(--bg2) 76%,#d98a42 24%);height:100%;display:grid;grid-template-columns:minmax(120px,16%) minmax(120px,16%) minmax(0,1fr);font-size:var(--fs_panel);min-height:0}
 .cfgv10 nav{padding:12px 0 12px 12px;overflow:auto;min-height:0}
 .cfgv10 .node{margin-bottom:8px}.cfgv10 .name{padding:4px 0}
 .cfgv10 .page{display:block;width:100%;text-align:left;padding:5px 0 5px 20px;font:inherit;color:inherit;background:transparent;border:0;cursor:pointer}
@@ -37,7 +37,7 @@ panel.innerHTML=`<style>
 .cfgv10 .editor .featurehead{display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:26px}
 .cfgv10 .editor .featurehead h3{margin:0}
 .cfgv10 .editor .featurehead label{display:flex;align-items:center;gap:8px;font-size:.85em}
-.cfgv10 .editor.nested{display:grid;grid-template-columns:minmax(180px,auto) minmax(0,1fr);padding:0;background:transparent;overflow:auto;align-items:start;gap:0;min-width:0}
+.cfgv10 .editor.nested{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:0;background:transparent;overflow:auto;align-items:start;gap:0;min-width:0}
 .cfgv10 .editor.nested .master{background:var(--path2);border-radius:10px;padding:12px 0 12px 16px;min-width:0}
 .cfgv10 .master .featurehead,.cfgv10 .master .field,.cfgv10 .master .section,.cfgv10 .master .note{margin-right:16px}
 .cfgv10 .editor .itemrow{display:flex;align-items:center;gap:12px;padding:4px 12px 4px 4px;border-radius:6px 0 0 6px}
@@ -52,6 +52,19 @@ panel.innerHTML=`<style>
 .cfgv10 .itemdetail h3{overflow-wrap:anywhere}
 .cfgv10 .editor.nested:not(.has-detail){grid-template-columns:minmax(200px,auto)}
 .cfgv10 .editor.nested.has-detail{width:calc(100% - 12px)}
+.cfgv10 .workspace{container-type:inline-size}
+.cfgv10 .editor .field input,.cfgv10 .editor .field select{box-sizing:border-box;max-width:100%}
+.cfgv10 .editor .note{overflow-wrap:anywhere;white-space:normal}
+.cfgv10 .editor .field span{overflow-wrap:anywhere;min-width:0}
+.cfgv10 .itemdetail .field{grid-template-columns:minmax(65px, .7fr) minmax(0,1.3fr)}
+@container (max-width:650px){
+ .cfgv10 .editor.nested.has-detail{grid-template-columns:minmax(0,1fr);gap:8px}
+ .cfgv10 .itemdetail{margin-top:0!important}
+ .cfgv10 .editor .field{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:850px){
+ .cfgv10{grid-template-columns:minmax(90px,15%) minmax(100px,18%) minmax(0,1fr)}
+}
 .cfgv10 .editor.nested .master .field{grid-template-columns:1fr}
 </style><div class="cfgv10"><nav aria-label="Devices"></nav><div class="features" aria-label="Features"></div><div class="workspace"><div class="bridge" hidden></div><div class="editor" aria-label="Feature editor"></div></div></div>`;
 const nav=panel.querySelector("nav"),featurePane=panel.querySelector(".features"),out=panel.querySelector(".editor");
@@ -175,6 +188,7 @@ function alignDetail(){
  if(!row||!detail||!detail.childElementCount)return;
  const master=out.querySelector(".master");
  detail.style.marginTop="0px";
+ if(workspace.clientWidth<=650)return;
  const center=row.offsetTop+row.offsetHeight/2;
  detail.style.marginTop=Math.max(0,Math.min(center-detail.offsetHeight/2,Math.max(0,master.offsetHeight-detail.offsetHeight)))+"px";
 }
