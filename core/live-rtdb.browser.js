@@ -12,6 +12,22 @@ function receive(e){
  // Legacy experimental BV envelopes are not the unified metric format.
  if(msg.type==='bv')return;
  const key=m.mid;
+ // Native semantic metric: one MID, one BV object, no device descriptor.
+ if(m.type===undefined&&Object.prototype.hasOwnProperty.call(m,'unit')){
+  if(typeof m.unit!=='string'||!m.unit.trim()||['__proto__','constructor','prototype'].includes(key))return;
+  let b=AL[key];
+  if(b&&(b.kind!=='bv'||!b.native_bv||b.cid!==cid||b.unit!==m.unit||m.ts<=b.last_ts)){console.warn('RTDB BV collision or stale sample',key);return;}
+  const attrs=Object.keys(m).filter(k=>!['mid','ts','unit','short'].includes(k));
+  if(!attrs.length||attrs.some(k=>['__proto__','constructor','prototype'].includes(k)))return;
+  const scalar=attrs.length===1&&attrs[0]==='value';
+  if(!b)b=AL[key]={kind:'bv',native_bv:true,name:key,mid:key,cid,unit:m.unit,keys:['value'],mcount:0};
+  b.value=scalar?m.value:Object.fromEntries(attrs.map(k=>[k,m[k]]));
+  if(m.short!==undefined)b.short=m.short;else delete b.short;
+  if(!scalar)for(const k of attrs)if(!Object.hasOwn(b,k))Object.defineProperty(b,k,{configurable:true,get(){return b.value?.[k];}});
+  b.ts=m.ts;b.last_ts=m.ts;b.mcount++;
+  EE.emit('obs.live.metric',{mid:key,kind:'bv'});
+  return;
+ }
  let d=AL[key];
  if(d&&(d.kind!=='mid'||d.cid!==cid)){console.warn('RTDB MID collision',key);return;}
  if(!d)d=AL[key]={kind:'mid',mid:m.mid,cid,name:msg.name||m.mid,keys:[],mcount:0};
@@ -20,7 +36,7 @@ function receive(e){
   if(!d.keys.includes(k))d.keys.push(k);d[k]=v;
   if(k===key){console.warn('RTDB BV/MID collision',k);continue;}
   let b=AL[k];
-  if(b&&(b.kind!=='bv'||b.cid!==cid||b.source_mid!==m.mid)){console.warn('RTDB BV collision',k);continue;}
+  if(b&&(b.kind!=='bv'||b.native_bv||b.cid!==cid||b.source_mid!==m.mid)){console.warn('RTDB BV collision',k);continue;}
   if(!b)b=AL[k]={kind:'bv',name:k,mid:k,cid,source_mid:m.mid,keys:['value'],mcount:0};
   b.value=v;b.ts=m.ts;b.last_ts=m.ts;b.mcount++;
   EE.emit('obs.live.metric',{mid:k,kind:'bv'});
