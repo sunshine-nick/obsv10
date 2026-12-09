@@ -90,7 +90,8 @@
     }
     return keysOf(value);
   };
-  const valueText = value => {
+  const valueText = (value, node) => {
+    if (typeof value === 'number' && Number.isFinite(value) && node?.owner?.semantic && node.owner.unit === 'A') return value.toFixed(3);
     if (value === undefined) return 'undefined';
     if (typeof value === 'number' && !Number.isFinite(value)) return String(value);
     let raw;
@@ -137,7 +138,7 @@
       label.textContent = key + ': ';
       const text = document.createElement('span');
       text.className = 'dc-rtdb-value';
-      text.textContent = valueText(value);
+      text.textContent = valueText(value, node);
       const unit = document.createElement('span');
       unit.className = 'dc-rtdb-unit';
       unit.textContent = unitText(value, node);
@@ -180,7 +181,7 @@
       } else if (child.branch) {
         if (child.el.open) refreshOpen(child);
       } else {
-        const next = valueText(current);
+        const next = valueText(current, child);
         if (child.text.textContent !== next) child.text.textContent = next;
         const unit = unitText(current, child);
         if (child.unit.textContent !== unit) child.unit.textContent = unit;
@@ -258,7 +259,7 @@
     } else if (child.branch) {
       if (child.el.open) refreshOpen(child);
     } else {
-      const next = valueText(value);
+      const next = valueText(value, child);
       if (child.text.textContent !== next) child.text.textContent = next;
       const unit = unitText(value, child);
       if (child.unit.textContent !== unit) child.unit.textContent = unit;
@@ -289,7 +290,7 @@
       const n=node.node,v=n.read();
       if(n.branch!==isBranch(v)){node.row.remove();documents.delete(mid);addDocument(mid);return;}
       if(n.branch){setSize(n,v);if(n.el.open)refreshOpen(n);}
-      else{n.text.textContent=valueText(v);n.unit.textContent=unitText(v,n);}
+      else{n.text.textContent=valueText(v,n);n.unit.textContent=unitText(v,n);}
       return;
     }
     updateDocumentLabel(node,mid);
