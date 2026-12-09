@@ -180,7 +180,13 @@ function itemEditor(host){
  if(kind==="servers"){
   for(const [k,v] of Object.entries(schemas.servers))if(!(k in row))row[k]=k==="direction"?"outbound":v;
  }
- for(const k of Object.keys({...schemas[kind],...row})){if(k!=="enabled"&&k in row&&!(kind==="devices"&&["id","accepted"].includes(k)))field(host,row,k,k==="name"?"Name":k);}
+ for(const k of Object.keys({...schemas[kind],...row})){if(!["enabled","ingress","egress"].includes(k)&&k in row&&!(kind==="devices"&&["id","accepted"].includes(k)))field(host,row,k,k==="name"?"Name":k);}
+ if(kind==="servers"){
+  row.ingress??={enabled:true,filter:[]};
+  row.egress??={enabled:false,filter:[]};
+  field(host,row.ingress,"enabled","Ingress metrics");
+  field(host,row.egress,"enabled","Egress metrics");
+ }
  const del=el("button","Delete");del.onclick=()=>{if(confirm("Delete this draft entry?")){arr.splice(arr.indexOf(row),1);selectedItem=null;editor();}};host.append(del);
 }
 function alignDetail(){
@@ -212,7 +218,7 @@ function editor(){
  }
  if(cfg)for(const k of Object.keys(cfg)){if(chosen==="orchestration"&&k==="policies")continue;field(host,cfg,k,k,chosen==="live_list"&&k==="expected_document"||chosen==="ffdb"&&k==="directory");}
  if(chosen==="live_list"){
-  if(expectedDraft){listEditor(host,expectedDraft.servers,"servers");listEditor(host,expectedDraft.devices,"devices");const save=el("button","Save and apply");save.disabled=!!pendingSave;save.onclick=saveExpected;host.append(save);host.append(el("p",saveStatus||"Device and inbound APP acceptance changes apply immediately. Outbound server link changes require a Hermes restart.","note"));}
+  if(expectedDraft){listEditor(host,expectedDraft.servers,"servers");listEditor(host,expectedDraft.devices,"devices");const save=el("button","Save and apply");save.disabled=!!pendingSave;save.onclick=saveExpected;host.append(save);host.append(el("p",saveStatus||"Metric switches and inbound acceptance changes apply immediately. Outbound server topology changes require a Hermes restart.","note"));}
   else host.append(el("p",expectedError||"Expected List unavailable."));
  }
  else if(chosen==="orchestration"&&Array.isArray(cfg?.policies))listEditor(host,cfg.policies,"policies");
