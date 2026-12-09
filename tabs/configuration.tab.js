@@ -89,8 +89,8 @@ const drafts=new Map();
 let selected="",signature="",inventory=[],inventoryRoot="",generation=0;
 const canonical=u=>{try{return new URL(u).href;}catch{return u||"";}};
 const type=r=>String(r.type||"").toUpperCase();
-const supported=r=>["HIRS","HERMES","S3","JANUS","JANUS32"].includes(type(r));
-const platform=r=>["HIRS","HERMES"].includes(type(r))?"hermes":"janus32";
+const supported=r=>["HIRS","HERMES","S3","JANUS","JANUS32","APP"].includes(type(r));
+const platform=r=>["HIRS","HERMES","APP"].includes(type(r))?"hermes":"janus32";
 const match=(e,r)=>!!(e.cid&&r.cid===e.cid||e.id&&(r.id===e.id||r.via===e.id)||e.name&&r.name===e.name||e.url&&r.url&&canonical(e.url)===canonical(r.url));
 function model(){
  const state=CORE_CONNECTION.state(),rootURL=canonical(state.url),connected=state.state==="connected";
@@ -104,7 +104,7 @@ function model(){
   if(!supported(e))continue;
   if(root&&(e.cid&&e.cid===root.cid||e.url&&canonical(e.url)===rootURL))continue;
   const online=connected&&e.enabled!==false&&live.some(r=>match(e,r)&&r.health==="present");
-  result.push({key:"expected:"+(e.cid||e.id||e.name||e.url),name:e.name||e.id||e.cid,online,platform:platform(e),primary:false});
+  result.push({key:"expected:"+(e.cid||e.id||e.name||e.url),name:e.name||e.id||e.cid,online,platform:platform(e),primary:false,url:accessible.find(t=>match(e,t))?.url,remote:type(e)==="APP"});
  }
  // Include live Janus nodes even when inherited inventory lacks their entry.
  for(const r of live){
@@ -122,7 +122,7 @@ function refresh(){
  for(const r of list){
   const node=document.createElement("div");node.className="node"+(r.online?"":" offline");
   const name=document.createElement("div");name.className="name";name.textContent=r.name;
-  const page=document.createElement("button");page.type="button";page.className="page"+(r.key===selected?" selected":"");page.textContent="CORE";page.disabled=!r.online||r.platform==="hermes"&&!r.primary;
+  const page=document.createElement("button");page.type="button";page.className="page"+(r.key===selected?" selected":"");page.textContent="CORE";page.disabled=!r.online||r.platform==="hermes"&&!r.primary&&!r.remote||r.remote&&!r.url;
   page.onclick=()=>{if(selected===r.key){selected="";chosen="";selectedItem=null;generation++;featurePane.replaceChildren();out.replaceChildren();bridge.hidden=true;signature="";refresh();}else load(r.key);};node.append(name,page);nav.append(node);
  }
 }
@@ -228,7 +228,7 @@ function editor(){
  positionEditor();
 }
 async function load(key){
- const r=model().find(r=>r.key===key);if(!r?.online||r.platform==="hermes"&&!r.primary)return;
+ const r=model().find(r=>r.key===key);if(!r?.online||r.platform==="hermes"&&!r.primary&&!r.remote||r.remote&&!r.url)return;
  selected=key;signature="";refresh();const request=++generation;featurePane.replaceChildren();out.replaceChildren();chosen="";selectedItem=null;activeNode=r;draft=null;expectedDraft=null;expectedError="";
  try{
   const definitions=await reference();if(request!==generation)return;
@@ -237,9 +237,9 @@ async function load(key){
    const raw=definitions.get(r.platform);
    if(r.platform==="hermes"){
     draft=raw;
-    const t=CORE_CONNECTION.servers().find(t=>canonical(t.url)===canonical(OBS_WS.state().url));
+    const t=CORE_CONNECTION.servers().find(t=>canonical(t.url)===canonical(r.remote?r.url:OBS_WS.state().url));
     if(t)try{
-     const c=CORE_FFDB.open(t.url,t.mode,OBS_WS),data=await c.get(ID);
+     const c=CORE_FFDB.open(t.url,t.mode,OBS_WS);if(r.remote){const [identity,startup]=await Promise.all([c.get("/CORE/ID"),c.get("/CORE/Config/startup")]);if(!startup?.features||!startup?.config)throw Error("Invalid CORE startup document");draft={identity,features:startup.features,config:startup.config};}const data=await c.get(ID);
      if(request!==generation)return;
      if(!Array.isArray(data.devices)||data.servers!==undefined&&!Array.isArray(data.servers))throw Error("Invalid Expected List");
      expectedDraft={...data,servers:(data.servers||[]).map(e=>({...e,direction:e.direction||"outbound"})),devices:data.devices.map(d=>({...d,name:d.name||d.id||d.cid}))};
@@ -256,10 +256,11 @@ async function load(key){
  }catch(e){if(request===generation)out.textContent="CORE configuration unavailable: "+(e.message||e);}
 }
 let pendingSave=null,saveStatus="";
-function saveExpected(){
+async function saveExpected(){
  if(!expectedDraft||pendingSave)return;
  const request=String(Date.now())+"-"+Math.random().toString(36).slice(2);
  const data=JSON.parse(JSON.stringify(expectedDraft));
+ if(activeNode?.remote){const key=selected, target=activeNode, current=expectedDraft;pendingSave={request,key,draft:current};saveStatus="Saving…";editor();try{const c=CORE_FFDB.open(target.url,"hermes",OBS_WS);await c.put(ID,data);Object.assign(current,await c.get(ID));saveStatus="Saved and applied on "+target.name;selectedItem=null;}catch(e){saveStatus=e.message||String(e);}finally{pendingSave=null;if(selected===key&&chosen==="live_list")editor();}return;}
  if(!OBS_WS.send(JSON.stringify({event:"inventory.save",request,data}))){saveStatus="Not connected";editor();return;}
  pendingSave={request,key:selected,draft:expectedDraft};
  saveStatus="Saving…";editor();
