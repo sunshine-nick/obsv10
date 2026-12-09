@@ -91,7 +91,6 @@
     return keysOf(value);
   };
   const valueText = (value, node) => {
-    if (typeof value === 'number' && Number.isFinite(value) && node?.owner?.semantic && node.owner.unit === 'A') return value.toFixed(3);
     if (value === undefined) return 'undefined';
     if (typeof value === 'number' && !Number.isFinite(value)) return String(value);
     let raw;
