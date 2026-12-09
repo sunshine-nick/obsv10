@@ -40,6 +40,9 @@
       .dc-rtdb-unit { color:#b8c3d7; margin-left:5px; }
       .dc-rtdb-children.live .dc-rtdb-unit { margin-left:0; }
       .dc-rtdb-empty { color:#b8c3d7; }
+      .dc-rtdb-doc.semantic > details > summary { padding-right:0; }
+      .dc-rtdb-doc.semantic .dc-rtdb-children.live { grid-template-columns:minmax(5ch,1fr) minmax(8ch,auto) 5ch; }
+      .dc-rtdb-doc.semantic .dc-rtdb-key { overflow:hidden; text-overflow:ellipsis; }
     </style>
   `;
   const list = host.querySelector('.dc-rtdb-scroll');
@@ -96,6 +99,7 @@
   };
   const unitText = (value, node) => {
     const doc = node.owner;
+    if(doc?.semantic)return typeof value==='number'?doc.unit:'';
     const metric = node.key === 'ts' || doc?.keys?.includes(node.key);
     return doc?.view_units && metric && typeof value === 'number' ?
       units[node.key] || '' : '';
@@ -196,12 +200,19 @@
     const doc = OBS_LIVE_RTDB.AL[mid];
     if(!doc||doc.kind!==view||(view==='bv'&&device&&doc.cid!==device))return;
     if(view==='bv'){
-      const row=document.createElement('div');row.className='dc-rtdb-doc';row.style.cssText='display:flex;align-items:center;gap:6px;padding:5px 0';
+      const row=document.createElement('div');row.className='dc-rtdb-doc semantic';
       const check=document.createElement('input');check.type='checkbox';check.checked=selected.has(mid);
       check.onchange=()=>{if(check.checked)selected.add(mid);else selected.delete(mid);IRIS_EE.emit('obs.chart.selection');};
-      const name=document.createElement('span');name.className='dc-rtdb-key';name.textContent=mid;name.style.flex='1';
-      const value=document.createElement('span');value.textContent=valueText(doc.value);row.append(check,name,value);list.append(row);
-      documents.set(mid,{flat:true,value});list.querySelector('.dc-rtdb-empty-message')?.remove();return;
+      const read=()=>OBS_LIVE_RTDB.AL[mid]?.value;
+      const owner={get unit(){return OBS_LIVE_RTDB.AL[mid]?.unit||units[mid.replace(/-\d+$/,'')]||'';},view_units:true,semantic:true};
+      const node=makeNode(mid,read,owner);
+      const header=node.branch?node.el.querySelector('summary'):node.el;
+      header.prepend(check);check.style.marginRight='6px';
+      check.onclick=e=>e.stopPropagation();
+      if(node.branch){node.children.classList.add('live');node.el.open=true;refreshOpen(node);}
+      else{node.el.style.marginLeft='0';node.el.style.display='grid';node.el.style.gridTemplateColumns='auto minmax(7ch,1fr) auto 5ch';node.el.style.gap='5px';}
+      row.append(node.el);list.append(row);
+      documents.set(mid,{semantic:true,node,row});list.querySelector('.dc-rtdb-empty-message')?.remove();return;
     }
     if (typeof doc.view_live_only !== 'boolean') doc.view_live_only = true;
     if (typeof doc.view_units !== 'boolean') doc.view_units = true;
@@ -273,7 +284,15 @@
     const mid=metric.mid;
     if(metric.kind==='bv')updateDevices();
     if(!documents.has(mid)){addDocument(mid);return;}
-    const node=documents.get(mid);if(node.flat){node.value.textContent=valueText(OBS_LIVE_RTDB.AL[mid].value);return;}updateDocumentLabel(node,mid);
+    const node=documents.get(mid);
+    if(node.semantic){
+      const n=node.node,v=n.read();
+      if(n.branch!==isBranch(v)){node.row.remove();documents.delete(mid);addDocument(mid);return;}
+      if(n.branch){setSize(n,v);if(n.el.open)refreshOpen(n);}
+      else{n.text.textContent=valueText(v);n.unit.textContent=unitText(v,n);}
+      return;
+    }
+    updateDocumentLabel(node,mid);
     if(node.el.open)refreshOpen(node);
   });
 })();
