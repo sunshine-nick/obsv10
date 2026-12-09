@@ -104,7 +104,7 @@ function model(){
   if(!supported(e))continue;
   if(root&&(e.cid&&e.cid===root.cid||e.url&&canonical(e.url)===rootURL))continue;
   const online=connected&&e.enabled!==false&&live.some(r=>match(e,r)&&r.health==="present");
-  result.push({key:"expected:"+(e.cid||e.id||e.name||e.url),name:e.name||e.id||e.cid,online,platform:platform(e),primary:false,url:accessible.find(t=>match(e,t))?.url,remote:type(e)==="APP"});
+  result.push({key:"expected:"+(e.cid||e.id||e.name||e.url),name:e.name||e.id||e.cid,online,platform:platform(e),primary:false,url:accessible.find(t=>e.cid?t.cid===e.cid:match(e,t))?.url,remote:type(e)==="APP"});
  }
  // Include live Janus nodes even when inherited inventory lacks their entry.
  for(const r of live){
@@ -157,7 +157,7 @@ function featureList(){
 }
 const schemas={
  servers:{id:"",name:"",type:"APP",cid:"",mac:"",direction:"inbound",transport:"colink",url:"",enabled:false,policy:"direct"},
- devices:{name:"",cid:"",mac:"",type:"JANUS",address:"",transport:"udp",enabled:false},
+ devices:{name:"",cid:"",mac:"",type:"DRYAD",address:"",transport:"udp",enabled:false},
  policies:{id:"",transport:"",enabled:false,policy:"blocked"}
 };
 function listEditor(host,arr,kind){
@@ -236,7 +236,7 @@ async function load(key){
   else{
    const raw=definitions.get(r.platform);
    if(r.platform==="hermes"){
-    draft=raw;
+    draft=r.remote?null:raw;
     const t=CORE_CONNECTION.servers().find(t=>canonical(t.url)===canonical(r.remote?r.url:OBS_WS.state().url));
     if(t)try{
      const c=CORE_FFDB.open(t.url,t.mode,OBS_WS);if(r.remote){const [identity,startup]=await Promise.all([c.get("/CORE/ID"),c.get("/CORE/Config/startup")]);if(!startup?.features||!startup?.config)throw Error("Invalid CORE startup document");draft={identity,features:startup.features,config:startup.config};}const data=await c.get(ID);
@@ -252,8 +252,9 @@ async function load(key){
    if(request!==generation)return;
    drafts.set(key,{draft,expectedDraft,expectedError});
   }
+  if(!draft)throw Error(expectedError||"No accessible CORE endpoint for "+r.name);
   featureList();
- }catch(e){if(request===generation)out.textContent="CORE configuration unavailable: "+(e.message||e);}
+ }catch(e){if(request===generation){drafts.delete(key);out.textContent="CORE configuration unavailable: "+(e.message||e);}}
 }
 let pendingSave=null,saveStatus="";
 async function saveExpected(){

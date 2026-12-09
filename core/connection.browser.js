@@ -30,9 +30,9 @@ function configure(events){
   try{m=assemble(m);if(!m)return;}catch(err){console.error("LL transfer",err);return;}
   if(m.event==="inventory.reset")inventory.clear();
   if(m.event==="inventory.entry"&&m.data)inventory.set(m.data.id||m.data.cid,m.data);
-  if(m.event==="ll.entry"&&m.data?.relationship){observed.set(m.data.id,m.data);notify();return;}
+  if(m.event==="ll.entry"&&m.data?.relationship&&m.data.id){observed.set(m.data.id,m.data);notify();return;}
   if(m.event==="ll.entry"&&m.data){
-   if(m.data.cid)access.set(m.data.cid,{ip:m.data.ip,host:m.data.access_ip||new URL(rootURL).hostname,port:m.data.access_port});
+   if(m.data.cid)access.set(m.data.cid,{ip:m.data.ip,host:m.data.access_ip||(Number.isInteger(m.data.access_port)?new URL(rootURL).hostname:null),port:m.data.access_port});
    ll.seed(m.data);
   }
   notify();
@@ -57,6 +57,9 @@ function servers(){
  if(OBS_WS.state().state!=="connected")return [];
  const self=primary();
  const remote=rows().filter(r=>r.cid!==self?.cid);
+ // Prefer the actual negotiated CID record over inherited/metric-only observations.
+ const unique=new Map();for(const r of remote){const old=unique.get(r.cid);if(!old||r.admission==="negotiated"&&r.relationship==="direct"||!old.access_port&&r.access_port)unique.set(r.cid,r);}
+ remote.splice(0,remote.length,...unique.values());
  return [...(self?[self]:[]),...remote].flatMap(r=>{
   const type=String(r.type||"").toUpperCase(),hermes=type==="HIRS"||type==="HERMES"||type==="APP",janus=type==="S3"||type==="JANUS";
   const ip=r.ip||r.address;
