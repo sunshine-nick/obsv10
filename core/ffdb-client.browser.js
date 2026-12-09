@@ -38,7 +38,7 @@ function open(url,mode="janus",shared=null){
  }});
  // Primary connection carries the system notification stream. Do not count
  // another copy arriving on a secondary FFDB socket.
- wire.subscribeChanges(change=>{if(!primary)receiveChange(change,url);});
+ wire.subscribeChanges(change=>{if(!primary||new URL(primary.state().url||url).href!==url)receiveChange(change,url);});
  async function get(id){
   const doc=await wire.get(id);
   if(doc==null)throw Error("Document not found: "+id);

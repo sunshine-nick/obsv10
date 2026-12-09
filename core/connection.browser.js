@@ -25,14 +25,14 @@ function configure(events){
   }
   if(e.kind!=="message"||!e.message)return;
   let m=e.message;
-  if(m.event==="server.identity"&&m.data?.cid){rootIdentity={...m.data};rootCID=m.data.cid;access.set(rootCID,{ip:m.data.ip,port:m.data.access_port});notify();return;}
+  if(m.event==="server.identity"&&m.data?.cid){rootIdentity={...m.data};rootCID=m.data.cid;access.set(rootCID,{ip:m.data.ip,host:m.data.access_ip||m.data.ip,port:m.data.access_port});notify();return;}
   if(!["inventory.reset","inventory.entry","inventory.end","ll.entry"].includes(m.event))return;
   try{m=assemble(m);if(!m)return;}catch(err){console.error("LL transfer",err);return;}
   if(m.event==="inventory.reset")inventory.clear();
   if(m.event==="inventory.entry"&&m.data)inventory.set(m.data.id||m.data.cid,m.data);
   if(m.event==="ll.entry"&&m.data?.relationship){observed.set(m.data.id,m.data);notify();return;}
   if(m.event==="ll.entry"&&m.data){
-   if(m.data.cid)access.set(m.data.cid,{ip:m.data.ip,port:m.data.access_port});
+   if(m.data.cid)access.set(m.data.cid,{ip:m.data.ip,host:m.data.access_ip||new URL(rootURL).hostname,port:m.data.access_port});
    ll.seed(m.data);
   }
   notify();
@@ -46,7 +46,7 @@ function expected(){
  return sorted([...inventory.values()].map(r=>({...r})));
 }
 function rows(){
- return sorted([...ll.snapshot().map(r=>({...r,access_port:access.get(r.cid)?.ip===r.ip?access.get(r.cid).port:null})),...observed.values()]);
+ return sorted([...ll.snapshot().map(r=>({...r,access_ip:access.get(r.cid)?.ip===r.ip?access.get(r.cid).host:null,access_port:access.get(r.cid)?.ip===r.ip?access.get(r.cid).port:null})),...observed.values()]);
 }
 function primary(){
  if(!rootCID||OBS_WS.state().state!=="connected")return null;
@@ -55,17 +55,18 @@ function primary(){
 }
 function servers(){
  if(OBS_WS.state().state!=="connected")return [];
- return rows().flatMap(r=>{
-  if(r.relationship)return [];
-  const type=String(r.type||"").toUpperCase(),hermes=type==="HIRS"||type==="HERMES",janus=type==="S3"||type==="JANUS";
+ const self=primary();
+ const remote=rows().filter(r=>r.cid!==self?.cid);
+ return [...(self?[self]:[]),...remote].flatMap(r=>{
+  const type=String(r.type||"").toUpperCase(),hermes=type==="HIRS"||type==="HERMES"||type==="APP",janus=type==="S3"||type==="JANUS";
   const ip=r.ip||r.address;
-  if((!hermes&&!janus)||!ip||r.health==="lost"||r.verification==="duplicate CID"||r.enabled===false||r.accepted===false)return [];
+  if((!hermes&&!janus)||r.health==="lost"||r.health==="connecting"||r.verification==="duplicate CID"||r.enabled===false||r.accepted===false)return [];
   let url;
   try{
    if(r.cid===rootCID)url=rootURL;
    else {
-    if(!janus||!Number.isInteger(r.access_port)||r.access_port<1||r.access_port>65535)return [];
-    const endpoint=new URL(rootURL);endpoint.port=String(r.access_port);endpoint.pathname="/ws";endpoint.search="";endpoint.hash="";url=endpoint.href;
+    if(!r.access_ip||!Number.isInteger(r.access_port)||r.access_port<1||r.access_port>65535)return [];
+    const endpoint=new URL(rootURL);endpoint.hostname=r.access_ip;endpoint.port=String(r.access_port);endpoint.pathname=janus?"/ws":"/";endpoint.search="";endpoint.hash="";url=endpoint.href;
    }
   }catch(_){return [];}
   return [{...r,url,mode:hermes?"hermes":"janus"}];
