@@ -313,7 +313,7 @@
       }
       function refreshTargets(){
         const target=q("#cg3_target");
-        target.replaceChildren(...series.map((s,i)=>new Option(s.mid+" / "+s.key,String(i))));
+        target.replaceChildren(...series.map((s,i)=>new Option(s.mid+"."+s.key,String(i))));
         target.value=String(popupIndex);
         target.parentElement.style.display="none";
         filterTargets();
@@ -329,7 +329,14 @@
         if(kind!=="layout"&&!series[i])return;
         popupKind=kind;popupIndex=i;presetEpoch++;
         q("#cg3_popup").hidden=false;
-        q("#cg3_popup_title").textContent=({series:"Series editor",yaxis:"Y-axis editor",layout:"Layout editor"}[kind])+(kind==="layout"?"":" — "+series[i].mid+" / "+series[i].key);
+        const heading=q("#cg3_popup_title");
+        heading.textContent=({series:"Series editor",yaxis:"Y-axis editor",layout:"Layout editor"}[kind]);
+        if(kind!=="layout"){
+          const metric=document.createElement("span");
+          metric.style.color="#ffae72";
+          metric.textContent=series[i].mid+"."+series[i].key;
+          heading.append(" — ",metric);
+        }
         q("#cg3_series").hidden=kind!=="series";q("#cg3_axes").hidden=kind!=="yaxis";q("#cg3_layout").hidden=kind!=="layout";
         q("#cg3_preset_status").textContent="";
         const id=selectedPreset(kind,i);
