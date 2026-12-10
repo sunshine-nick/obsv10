@@ -44,6 +44,7 @@
     }
     
     bar.innerHTML = html;
+    if(inst.chartKind!=="timeseries")for(const b of bar.querySelectorAll("[data-min]"))b.disabled=true;
 
     bar.onclick = (e) => {
       const b = e.target;
@@ -158,7 +159,7 @@
   }
 
   function applyView(inst){
-    if (!inst || !inst.viewMins || inst.desc.kind==='lr') return;
+    if (!inst || !inst.viewMins || inst.chartKind!=='timeseries') return;
     const endMs = inst.endMs || Date.now();
     const r = mkRange(inst.viewMins, endMs);
     try {
@@ -182,7 +183,7 @@
       v:4, kind:desc.kind || "timeseries", name:desc.name, title:desc.title,
       data,layout:clone(desc.layout) || {},
       config:{displayModeBar:false,responsive:true},
-      bindings:(desc.series || []).map((s,trace) => ({mid:s.mid,key:s.key,trace,...(s.timebase==='lr'?{timebase:'lr'}:{})})),
+      bindings:(desc.series || []).map((s,trace) => ({mid:s.mid,key:s.key,trace,...(s.timebase&&s.timebase!=='history'?{timebase:s.timebase}:{})})),
       toolbar:clone(desc.toolbar) || {position:"bottom"}
     };
   };
@@ -199,8 +200,11 @@
       end=Math.max(end,p.x[p.x.length-1]+interval);
     }
     const valid=Number.isFinite(start)&&Number.isFinite(end)&&end>start;
-    const axis={...inst.layout.xaxis,type:'date',autorange:!valid};
+    const axis={...inst.layout.xaxis,type:inst.chartKind==='series'?'linear':'date',autorange:!valid};
     for(const k of ['tickvals','ticktext','tickmode','dtick','tick0','range','tickformatstops'])delete axis[k];
+    if(inst.chartKind==='series'){
+      axis.autorange=true;axis.tickmode='auto';axis.title={text:'Index'};return axis;
+    }
     if(valid){
       const hours=(end-start)/3600000,step=(hours>48?24:hours>12?4:hours>4?1:hours>1?.5:.25)*3600000;
       const ticks=[];for(let t=start;t<=end;t+=step)ticks.push(t);
@@ -223,12 +227,20 @@
     inst.mids = Object.create(null);
     inst.bf = Object.create(null);
     inst.profiles = Object.create(null);
-    for (const binding of (Array.isArray(desc.bindings) ? desc.bindings : [])) {
+    const bindings=Array.isArray(desc.bindings)?desc.bindings:[];
+    const modes=new Set(bindings.map(b=>{
+      const live=V10.timebase(b.mid);
+      return live!=='history'?live:b.timebase==='lr'?'mission':b.timebase||'history';
+    }));
+    if(modes.size>1)return false;
+    const mode=modes.values().next().value||'history';
+    inst.chartKind=mode==='history'?'timeseries':mode;
+    for (const binding of bindings) {
       if (!binding || !binding.mid || !binding.key ||
           !Number.isInteger(binding.trace) || binding.trace < 0 || binding.trace >= inst.data.length)
         continue;
       const mid = String(binding.mid), key = String(binding.key);
-      if(binding.timebase==='lr'){
+      if(inst.chartKind!=='timeseries'){
         inst.profiles[mid]=inst.profiles[mid]||[];inst.profiles[mid].push(binding.trace);inst.mids[mid]=1;
         const p=V10.seriesData(mid);if(p){inst.data[binding.trace].x=profileX(p);inst.data[binding.trace].y=p.y;}
         continue;
@@ -239,7 +251,7 @@
       inst.last[mid][key] = 0;
       inst.mids[mid] = 1;
     }
-    if(desc.kind==='lr')inst.layout.xaxis=profileAxis(inst);
+    if(inst.chartKind!=='timeseries')inst.layout.xaxis=profileAxis(inst);
     return inst.data.length > 0;
   }
 
@@ -316,7 +328,7 @@
       const indices=inst.profiles[mid];
       const x=profileX(p);
       for(const i of indices){inst.data[i].x=x.slice();inst.data[i].y=p.y.slice();}
-      if(inst.desc.kind==='lr'){
+      if(inst.chartKind!=='timeseries'){
         const axis=profileAxis(inst);
         if(JSON.stringify(axis)!==JSON.stringify(inst.layout.xaxis)){inst.layout.xaxis=axis;try{Plotly.relayout(inst.div,{xaxis:axis});}catch(e){console.error(e);}}
       }
@@ -424,7 +436,7 @@
         if (NX.ChartGen3.registry[this.id]) delete NX.ChartGen3.registry[this.id];
       },
       rescale: function(mins){
-        if (!this.alive) return;
+        if (!this.alive||this.chartKind!=='timeseries') return;
         this.viewMins = Number(mins || 60) * 60 * 1000;
         applyView(this);
         redraw_barfix_all(this);
@@ -482,7 +494,7 @@
 
       inst._register();
 
-      if (barDiv && Object.keys(inst.mids).length && desc.kind === "timeseries") {
+      if (barDiv && Object.keys(inst.mids).length) {
         barDiv.innerHTML = "";
         inst._barEl = addTimeBar(barDiv, inst, hideExtra);
       }
