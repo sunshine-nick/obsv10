@@ -1,0 +1,25 @@
+(function(){
+ const NX=window.NX=window.NX||{};
+ function client(){
+  const target=CORE_CONNECTION.primary();
+  if(!target)throw Error("Connect to a primary server in About");
+  const mode=['JANUS','S3'].includes(String(target.type).toUpperCase())?'janus':'hermes';
+  return CORE_FFDB.open(target.url,mode,OBS_WS);
+ }
+ const AL=OBS_LIVE_RTDB.AL,EE=IRIS_EE;
+ function keys(mid){
+  const d=AL[mid];if(!d||d.kind!=='bv')return [];
+  if(d.value!==null&&typeof d.value==='object')return Object.keys(d.value).filter(k=>typeof d.value[k]==='number');
+  return typeof d.value==='number'?['value']:[];
+ }
+ function value(mid,key){const v=AL[mid]?.value;return v!==null&&typeof v==='object'?v[key]:key==='value'?v:undefined;}
+ function historyRows(doc,keys){
+  const rows=Array.isArray(doc?.metrics)?doc.metrics:[];
+  return keys.map(name=>{
+   const points=rows.map(r=>({t:r?.ts,v:r?.value!==null&&typeof r?.value==='object'?r.value[name]:name==='value'?r?.value:undefined})).filter(p=>Number.isFinite(p.t)&&Number.isFinite(p.v)).map(p=>({t:p.t<1e11?p.t*1000:p.t,v:p.v})).sort((a,b)=>a.t-b.t);
+   return {name,x:points.map(p=>p.t),y:points.map(p=>p.v)};
+  });
+ }
+ NX.chartV10={AL,EE,keys,value,historyRows,history:async(mid,keys)=>historyRows(await client().get('/RTDB/'+mid),keys),
+ db:{list:prefix=>client().list(prefix),get:id=>client().get(id),put:async(id,doc)=>{await client().put(id,doc);return doc;}}};
+})();

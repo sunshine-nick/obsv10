@@ -1,0 +1,463 @@
+// chartgen3.engine.js — Nexus ChartGen3 plotting engine (instanced)
+// Purpose: render a ChartGen3 descriptor anywhere with full runtime behavior.
+
+;(function(){
+  const NX = (window.NX = window.NX || {});
+  const V10=NX.chartV10, AL=V10.AL, EE=V10.EE, DB1=V10.db;
+  NX.ChartGen3 = NX.ChartGen3 || {};
+
+  NX.ChartGen3.registry = NX.ChartGen3.registry || {};
+  NX.ChartGen3._nextId = NX.ChartGen3._nextId || 1;
+
+  const isObj = (x) => x && typeof x === "object" && !Array.isArray(x);
+  const isNum = (x) => Number.isFinite(Number(x));
+  const clone = (o) => { try { return o ? JSON.parse(JSON.stringify(o)) : o; } catch { return o; } };
+  const merge = (a,b) => {
+    const out = isObj(a) ? clone(a) : {};
+    if (!isObj(b)) return out;
+    for (const k in b) out[k] = b[k];
+    return out;
+  };
+
+  function mkRange(spanMs, endMs){
+    return [endMs - spanMs, endMs];
+  }
+
+  function addTimeBar(host, inst, hideExtra){
+    const bar = document.createElement("div");
+    bar.style.display = "flex";
+    bar.style.gap = "4px";
+    bar.style.flexWrap = "wrap";
+    
+    let html = 
+      '<button class="cg3-btn" data-min="60">1h</button>'+
+      '<button class="cg3-btn" data-min="360">6h</button>'+
+      '<button class="cg3-btn" data-min="720">12h</button>'+
+      '<button class="cg3-btn" data-min="1440">24h</button>'+
+      '<button class="cg3-btn" data-min="4320">3d</button>'+
+      '<button class="cg3-btn" data-min="10080">7d</button>';
+
+    if (!hideExtra) {
+      html += 
+        '<button class="cg3-btn" data-act="export">Export</button>'+
+        '<button class="cg3-btn" data-act="image">Image</button>';
+    }
+    
+    bar.innerHTML = html;
+
+    bar.onclick = (e) => {
+      const b = e.target;
+      if (!b || b.tagName !== "BUTTON") return;
+
+      if (b.dataset.min) {
+        const mins = Number(b.dataset.min);
+        if (mins > 0) inst.rescale(mins);
+        return;
+      }
+
+      if (b.dataset.act === "export" || b.dataset.act === "image") {
+        inst.export_png();
+        return;
+      }
+
+    };
+
+    host.appendChild(bar);
+    return bar;
+  }
+
+  function autoscale_barfix_axis(inst, mid){
+    if (!inst || !inst.bf || !inst.bf[mid]) return;
+
+    let maxv = 0;
+    let yid = null;
+
+    const km = inst.bf[mid];
+    for (const key in km) {
+      const v = V10.value(mid,key);
+      if (Number.isFinite(v) && v > maxv) maxv = v;
+
+      if (!yid) {
+        const idx = km[key].idx;
+        const tr = inst.data[idx];
+        yid = tr && tr.yaxis ? String(tr.yaxis) : "y";
+      }
+    }
+
+    if (!yid || maxv <= 0) return;
+
+    let top = Math.ceil(maxv * 1.15);
+    if (top < 10) top = 10;
+
+    inst._bf_ylim = inst._bf_ylim || {};
+    const prev = inst._bf_ylim[yid] || 0;
+    if (prev && Math.abs(top - prev) / prev < 0.05) return;
+    inst._bf_ylim[yid] = top;
+
+    const prop = (yid === "y") ? "yaxis" : ("yaxis" + yid.slice(1));
+    const o = {};
+    o[prop] = Object.assign({}, inst.layout[prop] || {}, { range:[0, top], autorange:false });
+
+    try { Plotly.relayout(inst.div, o); } catch {}
+  }
+
+  function mk_bar(inst, mid, key){
+    const b = inst.bf && inst.bf[mid] ? inst.bf[mid][key] : null;
+    if (!b) return;
+
+    const v = V10.value(mid,key);
+    if (!Number.isFinite(v)) return;
+
+    const endMs = inst.endMs || Date.now();
+    inst.endMs = endMs;
+
+    const spanMs = inst.viewMins > 0 ? inst.viewMins : 60 * 60 * 1000;
+    const startMs = endMs - spanMs;
+
+    const cfg = b.cfg || {};
+    const step_pct = Number(cfg.step_pct || 10);
+    const gap_pct  = Number(cfg.gap_pct  || 1);
+    const off_pct  = Number(cfg.offset_pct || 5);
+
+    const gap  = spanMs * (gap_pct  / 100);
+    const step = spanMs * (step_pct / 100);
+    const base = spanMs * (off_pct  / 100);
+
+    const sn = Number(b.sn || 1);
+    const offs = base + (sn - 1) * (step + gap);
+    const x0 = Math.floor(endMs - offs);
+
+    try {
+      const tr = inst.data[b.idx];
+      tr.line = tr.line || {};
+      if (b.color) tr.line.color = b.color;
+      if (isNum(b.width)) tr.line.width = Number(b.width);
+
+      const label = tr.name || key;
+      Plotly.restyle(inst.div, {
+        x: [[x0, x0]],
+        y: [[0, v]],
+        text: [[label, ""]],
+        mode: "lines+text",
+        textposition: "top center"
+      }, [b.idx]);
+
+      Plotly.relayout(inst.div, { xaxis: Object.assign({}, inst.layout.xaxis || {}, { type:"date", range:[startMs, endMs], autorange:false, showline:true, ticks:"outside" }) });
+    } catch {}
+  }
+
+  function redraw_barfix_all(inst){
+    if (!inst || !inst.bf) return;
+    if (!inst.endMs) inst.endMs = Date.now();
+
+    for (const mid in inst.bf) {
+      const km = inst.bf[mid];
+      for (const key in km) mk_bar(inst, mid, key);
+      autoscale_barfix_axis(inst, mid);
+    }
+  }
+
+  function applyView(inst){
+    if (!inst || !inst.viewMins) return;
+    const endMs = inst.endMs || Date.now();
+    const r = mkRange(inst.viewMins, endMs);
+    try {
+      Plotly.relayout(inst.div, { xaxis: Object.assign({}, inst.layout.xaxis || {}, { type:"date", range:r, autorange:false, showline:true, ticks:"outside" }) });
+    } catch {}
+  }
+
+  // One descriptor: standard Plotly groups and OBS bindings at the top level.
+  NX.ChartGen3.composeDescriptor = function(desc) {
+    const data = (Array.isArray(desc.series) ? desc.series : []).map(s => {
+      const trace = clone(s.plotly) || {};
+      trace.type = trace.type || "scatter";
+      trace.mode = trace.mode || "lines";
+      trace.name = trace.name || s.key;
+      trace.yaxis = s.y || "y";
+      trace.x = [];
+      trace.y = [];
+      return trace;
+    });
+    return {
+      v:4, kind:desc.kind || "timeseries", name:desc.name, title:desc.title,
+      data,layout:clone(desc.layout) || {},
+      config:{displayModeBar:false,responsive:true},
+      bindings:(desc.series || []).map((s,trace) => ({mid:s.mid,key:s.key,trace})),
+      toolbar:clone(desc.toolbar) || {position:"bottom"}
+    };
+  };
+
+  function buildPlot4(inst, desc) {
+    if (!Array.isArray(desc.data) || !isObj(desc.layout)) return false;
+    inst.data = clone(desc.data);
+    inst.layout = clone(desc.layout);
+    inst.config = merge({displayModeBar:false,responsive:true}, desc.config);
+    inst.map = Object.create(null);
+    inst.last = Object.create(null);
+    inst.mids = Object.create(null);
+    inst.bf = Object.create(null);
+    for (const binding of (Array.isArray(desc.bindings) ? desc.bindings : [])) {
+      if (!binding || !binding.mid || !binding.key ||
+          !Number.isInteger(binding.trace) || binding.trace < 0 || binding.trace >= inst.data.length)
+        continue;
+      const mid = String(binding.mid), key = String(binding.key);
+      inst.map[mid] = inst.map[mid] || Object.create(null);
+      inst.last[mid] = inst.last[mid] || Object.create(null);
+      inst.map[mid][key] = binding.trace;
+      inst.last[mid][key] = 0;
+      inst.mids[mid] = 1;
+    }
+    return inst.data.length > 0;
+  }
+
+  function buildPlot(inst, desc){
+    return !!(desc && desc.v === 4 && buildPlot4(inst, desc));
+  }
+
+  function bindMidOnce(inst, mid){
+    if (inst._bound[mid]) return;
+    const registered = [];
+    const bind = (name, reaction) => {
+      EE.on(name, reaction);
+      registered.push([name, reaction]);
+    };
+    bind("obs.live.metric",event=>{if(inst.alive&&event.kind==="bv"&&event.mid===mid&&!inst._loading[mid])onDrdy(inst,mid);});
+    bind("obs.live.reset",()=>{if(inst.alive)inst.destroy();});
+    inst._bound[mid] = 1;
+    inst._unsub.push(() => {
+      for (const [name, reaction] of registered) EE.off(name, reaction);
+    });
+  }
+
+  function onGhrdy(inst, mid, payload){
+    console.log("[ChartGen3] history received", { mid, payload });
+    const rows = Array.isArray(payload) ? payload : null;
+    if (!rows || !inst.map[mid]) return;
+
+    const idxs = [];
+    const xs = [];
+    const ys = [];
+    let endMs = 0;
+
+    for (let i=0; i<rows.length; i++){
+      const t = rows[i];
+      if (!t) continue;
+      const key = t.name;
+      if (!key) continue;
+      const idx = inst.map[mid][key];
+      if (idx === undefined) continue;
+      if (!Array.isArray(t.x) || !Array.isArray(t.y)) continue;
+
+      const times = t.x;
+      const lx = times.length ? times[times.length - 1] : 0;
+      if (Number.isFinite(lx) && lx > 0) {
+        inst.last[mid][key] = Math.floor(lx);
+        if (lx > endMs) endMs = lx;
+      }
+
+      if (inst.bf[mid] && inst.bf[mid][key]) {
+        const x0 = Date.now();
+        idxs.push(idx);
+        xs.push([x0, x0]);
+        ys.push([0, 0]);
+      } else {
+        idxs.push(idx);
+        xs.push(times);
+        ys.push(t.y);
+      }
+    }
+
+    if (!idxs.length) return;
+
+    try { Plotly.restyle(inst.div, { x: xs, y: ys }, idxs); } catch {}
+
+    if (endMs > inst.endMs) inst.endMs = endMs;
+    applyView(inst);
+    redraw_barfix_all(inst);
+  }
+
+  function onDrdy(inst, mid){
+    if (!inst || !inst.map[mid]) return;
+
+    const keys = V10.keys(mid);
+    if (!keys) return;
+
+    const idxs = [];
+    const xs = [];
+    const ys = [];
+
+    const nowMs = AL[mid].ts < 1e11 ? AL[mid].ts*1000 : AL[mid].ts;
+    
+    if (!inst.endMs || nowMs > inst.endMs) inst.endMs = nowMs;
+
+    for (let i=0; i<keys.length; i++){
+      const key = keys[i];
+      if (inst.map[mid][key] === undefined) continue;
+      const idx = inst.map[mid][key];
+
+      if (inst.bf[mid] && inst.bf[mid][key]) continue;
+
+      const v = V10.value(mid,key);
+      if (!Number.isFinite(v)) continue;
+
+      const lastTs = inst.last[mid] && inst.last[mid][key];
+      if (Number.isFinite(lastTs) && nowMs <= lastTs) continue;
+
+      inst.last[mid][key] = nowMs;
+
+      idxs.push(idx);
+      xs.push([nowMs]); 
+      ys.push([v]);
+    }
+
+    if (!idxs.length && !inst._liveSkipped) {
+      console.info("[ChartGen3] live event has no plot samples", mid,
+        { keys, mapped: Object.keys(inst.map[mid]), ts: AL[mid].ts });
+      inst._liveSkipped = true;
+    }
+
+    if (idxs.length) {
+      if (!inst._liveSeen) inst._liveSeen = Object.create(null);
+      if (!inst._liveSeen[mid]) {
+        console.info("[ChartGen3] first live sample", mid,
+          { keys: idxs.map(index => inst.data[index].name), ts: nowMs, values: ys.map(row => row[0]) });
+        inst._liveSeen[mid] = true;
+      }
+      try {
+        Promise.resolve(Plotly.extendTraces(inst.div, { x: xs, y: ys }, idxs))
+          .catch(error => console.error("[ChartGen3] live trace update failed", mid, error));
+      } catch (error) {
+        console.error("[ChartGen3] live trace update failed", mid, error);
+      }
+    }
+
+    applyView(inst);
+
+    if (inst.bf && inst.bf[mid]) {
+      for (const key in inst.bf[mid]) mk_bar(inst, mid, key);
+      autoscale_barfix_axis(inst, mid);
+    }
+  }
+
+  NX.ChartGen3.create = function(opt){
+    opt = opt || {};
+    const div = opt.div;
+    const barDiv = opt.barDiv || null;
+    const desc = opt.desc;
+    const hideExtra = opt.hideExtraButtons || false;
+    const log = opt.onlog || function(){};
+
+    const inst = {
+      alive: true,
+      div,
+      barDiv,
+      desc,
+      viewMins: 60 * 60 * 1000, 
+      endMs: 0,
+      data: null,
+      layout: null,
+      map: null,
+      last: null,
+      mids: null,
+      bf: null,
+      _bound: Object.create(null),
+      _loading: Object.create(null),
+      _unsub: [],
+      _bf_ylim: Object.create(null),
+      _barEl: null,
+      id: "cg3_" + (NX.ChartGen3._nextId++),
+      title: (desc && desc.title) ? String(desc.title) : "",
+      _register: function(){
+        NX.ChartGen3.registry[this.id] = {
+          id: this.id,
+          title: this.title || this.id,
+          desc_id: (this.desc && this.desc._id) ? this.desc._id : "",
+          export_image: () => this.export_png()
+        };
+      },
+      _unregister: function(){
+        if (NX.ChartGen3.registry[this.id]) delete NX.ChartGen3.registry[this.id];
+      },
+      rescale: function(mins){
+        if (!this.alive) return;
+        this.viewMins = Number(mins || 60) * 60 * 1000;
+        applyView(this);
+        redraw_barfix_all(this);
+      },
+      export_png: function(){
+        if (!this.alive) return;
+        try { Plotly.downloadImage(this.div, { format:"png", filename:"chart" }); } catch {}
+      },
+      destroy: function(){
+        this.alive = false;
+        for (const unsubscribe of this._unsub) unsubscribe();
+        this._unsub.length = 0;
+        this._unregister();
+        try { if (this._barEl && this._barEl.parentNode) this._barEl.parentNode.removeChild(this._barEl); } catch {}
+        try { Plotly.purge(this.div); } catch {}
+      }
+    };
+
+    if (!inst.title) inst.title = inst.id;
+
+    if (!div || !window.Plotly) {
+      log("[ChartGen3] missing div or Plotly");
+      inst.alive = false;
+      return inst;
+    }
+
+    (async function(){
+      const ok = await buildPlot(inst, desc || {});
+      if (!inst.alive) return;
+      if (!ok) {
+        div.innerHTML = '<div style="color:#9fb3d8;padding:10px">No series in descriptor</div>';
+        return;
+      }
+
+      const config = inst.config || { displayModeBar:false, responsive:true };
+      if (typeof opt.oncomposed === "function") {
+        try {
+          opt.oncomposed({
+            data: clone(inst.data),
+            layout: clone(inst.layout),
+            config: clone(config)
+          });
+        } catch (e) {
+          log("[ChartGen3] composed-output callback error", e);
+        }
+      }
+      try {
+        await Plotly.react(div, inst.data, inst.layout, config);
+        if (!inst.alive) return;
+        try { Plotly.Plots.resize(div); } catch {}
+      } catch (e) {
+        log("[ChartGen3] Plotly.react error", e);
+        return;
+      }
+
+      inst._register();
+
+      if (barDiv && Object.keys(inst.mids).length && desc.kind === "timeseries") {
+        barDiv.innerHTML = "";
+        inst._barEl = addTimeBar(barDiv, inst, hideExtra);
+      }
+
+      try {
+        for (const mid in inst.mids) bindMidOnce(inst, mid);
+      } catch (error) {
+        inst.destroy();
+        log("CORE chart registration failed", error);
+        return;
+      }
+      for (const mid in inst.mids) {
+        inst._loading[mid]=true;
+        V10.history(mid,Object.keys(inst.map[mid])).then(rows=>{if(inst.alive)onGhrdy(inst,mid,rows);},error=>log("History unavailable: "+mid,error)).finally(()=>{delete inst._loading[mid];if(inst.alive&&AL[mid])onDrdy(inst,mid);});
+      }
+
+    })();
+
+    return inst;
+  };
+
+})();
+

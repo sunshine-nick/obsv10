@@ -49,4 +49,5 @@
  await require("./tabs/db.tab.js");
  await require("./tabs/devcon/chart.panel.js");
  await require("./tabs/devcon/simple-console.panel.js");
+ await require("./tabs/chartgen3/chartgen3.tab.js");
 }catch(e){document.getElementById("tabcontent").textContent=String(e);console.error(e);}})();
