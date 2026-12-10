@@ -19,14 +19,13 @@ function render(){
   if(!selection.size){status.textContent="Select BV metrics in the RTDB panel";return;}
   const keysFor=mid=>{
     const v=V10.AL[mid]?.value;
-    if(v?.form!=='series'&&v&&typeof v==='object'&&Number.isFinite(v.start_ts)&&Number.isFinite(v.interval)&&Number.isInteger(v.count)&&v.count>0&&Object.hasOwn(v,'P00'))return [];
+    if(!['series','mission'].includes(v?.form)&&v&&typeof v==='object'&&Number.isFinite(v.start_ts)&&Number.isFinite(v.interval)&&Number.isInteger(v.count)&&v.count>0&&Object.hasOwn(v,'P00'))return [];
     return V10.keys(mid).filter(key=>V10.AL[mid]?.view_chart_keys?.has(key));
   };
   const mids=[...selection].filter(mid=>keysFor(mid).length);
   if(!mids.length){status.textContent="No numeric series selected";return;}
-  const isLR=mid=>V10.AL[mid]?.form==='series'||V10.AL[mid]?.value?.form==='series';
-  const lr=mids.some(isLR);
-  if(lr&&!mids.every(isLR)){status.textContent="Select either L→R profiles or historical metrics, not both";return;}
+  const mode=V10.timebase(mids[0]),isLR=mid=>V10.timebase(mid)!=='history';
+  if(!mids.every(mid=>V10.timebase(mid)===mode)){status.textContent="Select one timeline type at a time";return;}
   if(mids.length>4){status.textContent="Select up to four BV metric groups";return;}
   const axes={},series=[];
   mids.forEach((mid,i)=>{
@@ -41,7 +40,7 @@ function render(){
     if(i)axis.overlaying="y";
     axes[i===0?"yaxis":"yaxis"+(i+1)]=axis;
     keysFor(mid).forEach(key=>{
-      series.push({mid,key,y,timebase:isLR(mid)?"lr":"history",plotly:{type:"scatter",mode:"lines",name:key==="value"||isLR(mid)?mid:mid+"."+key,line:{color:colors[series.length%colors.length],width:2.5,dash:"solid"},fill:"none",opacity:1}});
+      series.push({mid,key,y,timebase:V10.timebase(mid),plotly:{type:"scatter",mode:"lines",name:key==="value"||isLR(mid)?mid:mid+"."+key,line:{color:colors[series.length%colors.length],width:2.5,dash:"solid"},fill:"none",opacity:1}});
     });
   });
   const css=getComputedStyle(document.documentElement);
@@ -49,7 +48,7 @@ function render(){
     margin:{l:mids.length>2?100:55,r:mids.length>3?100:55,t:45,b:45},
     xaxis:{type:"date",showgrid:true,gridcolor:"#263448",ticks:"outside"},
     showlegend:true,legend:{orientation:"h",x:0,y:1.12,xanchor:"left",yanchor:"top"},...axes};
-  const desc=engine.composeDescriptor({kind:lr?"lr":"timeseries",name:"RTDB quick look",title:"RTDB quick look",layout,toolbar:{position:"bottom"},series});
+  const desc=engine.composeDescriptor({kind:mode==="history"?"timeseries":mode,name:"RTDB quick look",title:"RTDB quick look",layout,toolbar:{position:"bottom"},series});
   const div=document.createElement("div");div.style.cssText="width:100%;height:100%";plot.append(div);
   status.textContent="";
   inst=engine.create({div,barDiv:bar,desc,hideExtraButtons:true,onlog:(msg)=>{if(token===generation)status.textContent=String(msg);}});
