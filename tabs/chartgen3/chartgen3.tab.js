@@ -27,7 +27,7 @@
 
   root.innerHTML = `
     <style>
-      .cg3-wrap{display:grid;grid-template-columns:180px minmax(360px, 42%) minmax(0,1fr);gap:12px;height:100%;min-height:0}
+      .cg3-wrap{display:grid;grid-template-columns:180px minmax(300px, 30%) minmax(0,1fr);gap:12px;height:100%;min-height:0}
       .cg3-l,.cg3-m,.cg3-r{
         background:#101623;border:1px solid #222a3a;border-radius:10px;
         padding:10px;min-height:0;height:100%;display:flex;flex-direction:column
