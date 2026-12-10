@@ -19,7 +19,7 @@ function render(){
   if(!selection.size){status.textContent="Select BV metrics in the RTDB panel";return;}
   const keysFor=mid=>{
     const v=V10.AL[mid]?.value;
-    if(v&&typeof v==='object'&&Number.isFinite(v.start_ts)&&Number.isFinite(v.interval)&&Number.isInteger(v.count)&&v.count>0&&Object.hasOwn(v,'P00'))return [];
+    if(v?.form==='series'||v&&typeof v==='object'&&Number.isFinite(v.start_ts)&&Number.isFinite(v.interval)&&Number.isInteger(v.count)&&v.count>0&&Object.hasOwn(v,'P00'))return [];
     return V10.keys(mid).filter(key=>V10.AL[mid]?.view_chart_keys?.has(key));
   };
   const mids=[...selection].filter(mid=>keysFor(mid).length);
