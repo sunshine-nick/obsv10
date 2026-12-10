@@ -65,7 +65,12 @@
   filter.onchange=()=>{device=filter.value;redrawTree();};
   const selected=new Set();
   globalThis.OBS_CHART_SELECTION=selected;
+  function isProfile(mid){
+    const v=OBS_LIVE_RTDB.AL[mid]?.value;
+    return !!v&&typeof v==='object'&&Number.isFinite(v.start_ts)&&Number.isFinite(v.interval)&&Number.isInteger(v.count)&&v.count>0&&Object.hasOwn(v,'P00');
+  }
   function numericKeys(mid){
+    if(isProfile(mid))return [];
     const value=OBS_LIVE_RTDB.AL[mid]?.value;
     return value!==null&&typeof value==='object'?Object.keys(value).filter(k=>Number.isFinite(value[k])):Number.isFinite(value)?['value']:[];
   }
@@ -88,6 +93,11 @@
       node.chartCheck.checked=keys.length>0&&count===keys.length;
       node.chartCheck.indeterminate=count>0&&count<keys.length;
       node.chartCheck.disabled=!keys.length;
+      node.chartCheck.hidden=isProfile(mid);
+    }
+    if(isProfile(mid)&&selected.has(mid)){
+      selected.delete(mid);delete OBS_LIVE_RTDB.AL[mid].view_chart_keys;
+      IRIS_EE.emit('obs.chart.selection');
     }
     if(!node.branch)return;
     for(const [key,child] of node.items){
@@ -256,7 +266,7 @@
       const header=node.branch?node.el.querySelector('summary'):node.el;
       header.prepend(check);check.style.marginRight='6px';
       check.onclick=e=>e.stopPropagation();
-      if(node.branch){node.children.classList.add('live');node.el.open=true;refreshOpen(node);}
+      if(node.branch){node.children.classList.add('live');node.el.open=!isProfile(mid);refreshOpen(node);}
       else{node.el.style.marginLeft='0';node.el.style.display='grid';node.el.style.gridTemplateColumns='auto minmax(7ch,1fr) auto 5ch';node.el.style.gap='5px';}
       row.append(node.el);list.append(row);
       documents.set(mid,{semantic:true,node,row});refreshChecks(node);list.querySelector('.dc-rtdb-empty-message')?.remove();return;
