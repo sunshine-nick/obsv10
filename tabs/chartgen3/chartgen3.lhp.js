@@ -34,7 +34,7 @@
         html += '<div class="cg3-row"><input type="checkbox" id="' + id +
           '" data-mid="' + esc(mid) + '" data-key="' + esc(key) + '"' +
           (selected.has(pair(mid,key)) ? " checked" : "") + '><label class="cg3-k" for="' +
-          id + '">' + esc(key) + '</label></div>';
+          id + '">' + esc(key==='series'&&AL[mid]?.form==='series'?'L→R':key) + '</label></div>';
       });
     });
     host.innerHTML = html || '<div class="cg3-muted">Waiting for RTDB metrics</div>';
@@ -82,8 +82,9 @@
     root.querySelector("#cg3_design").onclick = () => {
       const items = [...selected].map(value => {
         const [mid, key] = JSON.parse(value);
-        return {mid, key};
+        return {mid, key,timebase:AL[mid]?.form==='series'?'lr':'history'};
       });
+      if(items.some(s=>s.timebase==="lr")&&items.some(s=>s.timebase!=="lr")){alert("Select SeriesBV or historical metrics separately for now.");return;}
       if (items.length) EE.emit("nx_chartgen3_design", {items});
     };
   }
