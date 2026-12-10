@@ -11,7 +11,7 @@
       .dc-rtdb-heading h3 { margin:0; }
       .dc-rtdb-redraw { background:var(--acc); color:#fff; cursor:pointer; }
       .dc-rtdb-redraw:hover { background:var(--acc2); }
-      .dc-rtdb-scope { margin:0 0 8px; color:#b8c3d7; font-size:.85em; }
+      .dc-rtdb-scope { margin:0 0 8px; color:var(--text); font-size:.85em; }
       .dc-rtdb-scroll { flex:1; min-height:0; overflow:auto; background:var(--bg);
         border:1px solid var(--border); border-radius:7px; padding:6px;
         font:var(--fs_mono) ui-monospace,Consolas,monospace; }
@@ -37,9 +37,9 @@
       .dc-rtdb-leaf { margin-left:17px; white-space:nowrap; }
       .dc-rtdb-key { color:#ffae72; }
       .dc-rtdb-value { color:var(--text); font-variant-numeric:tabular-nums; }
-      .dc-rtdb-unit { color:#b8c3d7; margin-left:5px; }
+      .dc-rtdb-unit { color:var(--text); margin-left:5px; }
       .dc-rtdb-children.live .dc-rtdb-unit { margin-left:0; }
-      .dc-rtdb-empty { color:#b8c3d7; }
+      .dc-rtdb-empty { color:var(--text); }
       .dc-rtdb-doc.semantic > details > summary { padding-right:0; }
       .dc-rtdb-doc.semantic .dc-rtdb-children.live { grid-template-columns:minmax(5ch,1fr) minmax(8ch,auto) 5ch; }
       .dc-rtdb-doc.semantic .dc-rtdb-key { overflow:hidden; text-overflow:ellipsis; }
