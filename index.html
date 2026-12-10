@@ -40,7 +40,7 @@
 	  background:var(--bg);
 	  color:var(--text);
 	  font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
-	  font-size: 14px;          /* fixed base so tabs don't scale */
+	  font-size: var(--fs_panel); /* global application font */
 	  line-height: 1.4;
 	}
 
@@ -106,7 +106,7 @@
     /* Tab buttons */
     .tab-btn{
        width:100%;
-       font-size: 14px; 
+       font-size: var(--fs_panel);
        text-align:left;
        padding:8px 10px;
        background:var(--acc);
@@ -150,6 +150,16 @@
 	}
 
 
+    /* Shared UI typography: native form controls inherit the active panel size. */
+    .tab-panel { font-size:var(--fs_panel); color:var(--text); }
+    button,input,select,textarea { font:inherit; }
+    .tab-panel h2,.tab-panel h3,.tab-panel h4 { color:var(--text); }
+    .tab-panel h2 { font-size:1.35em; }
+    .tab-panel h3 { font-size:1.2em; }
+    .tab-panel h4 { font-size:1.1em; }
+    header .actions .btn { font-size:.85em; }
+    header .actions .btn:disabled { opacity:.45;cursor:default; }
+
     /* Subtle scrollbars (optional) */
     ::-webkit-scrollbar{ height:12px; width:12px; }
     ::-webkit-scrollbar-thumb{ background:#2a2a2f; border-radius:10px; }
@@ -191,7 +201,9 @@
       <div id="doc-updates" title="Document updates received this OBS session">DOC 0 | No updates</div>
       <div class="actions">
         <button class="btn" id="contrast-btn" title="Increase contrast (Shift-click to decrease)">Contrast</button>
+        <button class="btn" id="font-down-btn" title="Decrease font size" aria-label="Decrease font size">−</button>
         <button class="btn" id="font-btn" title="Increase font size (Shift-click to decrease)">Font</button>
+        <button class="btn" id="font-up-btn" title="Increase font size" aria-label="Increase font size">+</button>
         <button class="btn" id="reload-btn" title="Reload page">Reload</button>
       </div>
     </header>
@@ -358,11 +370,14 @@
       const fbtn = document.getElementById('font-btn');
       if (cbtn) cbtn.textContent = `Contrast ${contrastLevel}`;
       if (fbtn) fbtn.textContent = `Font ${fontSizes[fontLevel]}`;
+      document.getElementById('font-down-btn').disabled=fontLevel===0;
+      document.getElementById('font-up-btn').disabled=fontLevel===fontSizes.length-1;
+      window.dispatchEvent(new Event('obs-ui-change'));
 
     }
 
     let contrastLevel = loadInt(LS_CONTRAST, 2);
-    let fontLevel     = loadInt(LS_FONT, 2);
+    let fontLevel     = clamp(loadInt(LS_FONT, 2),0,fontSizes.length-1);
 
     applyUI(contrastLevel, fontLevel);
 
@@ -374,12 +389,14 @@
       applyUI(contrastLevel, fontLevel);
     });
 
-    document.getElementById('font-btn')?.addEventListener('click', (ev)=>{
-      fontLevel += ev.shiftKey ? -1 : 1;
-      fontLevel = clamp(fontLevel, 0, fontSizes.length - 1);
-      saveInt(LS_FONT, fontLevel);
-      applyUI(contrastLevel, fontLevel);
-    });
+    function changeFont(delta){
+      fontLevel=clamp(fontLevel+delta,0,fontSizes.length-1);
+      saveInt(LS_FONT,fontLevel);
+      applyUI(contrastLevel,fontLevel);
+    }
+    document.getElementById('font-btn').addEventListener('click',ev=>changeFont(ev.shiftKey?-1:1));
+    document.getElementById('font-down-btn').addEventListener('click',()=>changeFont(-1));
+    document.getElementById('font-up-btn').addEventListener('click',()=>changeFont(1));
   })();
   </script>
 
