@@ -9,8 +9,14 @@
  const AL=OBS_LIVE_RTDB.AL,EE=IRIS_EE;
  function keys(mid){
   const d=AL[mid];if(!d||d.kind!=='bv')return [];
+  if(d.form==='series'||d.value?.form==='series')return ['series'];
   if(d.value!==null&&typeof d.value==='object')return Object.keys(d.value).filter(k=>typeof d.value[k]==='number');
   return typeof d.value==='number'?['value']:[];
+ }
+ function seriesData(mid){
+  const v=AL[mid]?.value;
+  if(v?.form!=='series'||!Array.isArray(v.values)||v.values.length!==v.count||!Number.isFinite(v.start_ts)||!Number.isFinite(v.interval)||v.interval<=0)return null;
+  return {x:v.values.map((_,i)=>v.start_ts+i*v.interval*1000),y:v.values.slice()};
  }
  function value(mid,key){const v=AL[mid]?.value;return v!==null&&typeof v==='object'?v[key]:key==='value'?v:undefined;}
  function historyRows(doc,keys){
@@ -20,6 +26,6 @@
    return {name,x:points.map(p=>p.t),y:points.map(p=>p.v)};
   });
  }
- NX.chartV10={AL,EE,keys,value,historyRows,history:async(mid,keys)=>historyRows(await client().get('/RTDB/'+mid),keys),
+ NX.chartV10={AL,EE,keys,value,seriesData,historyRows,history:async(mid,keys)=>historyRows(await client().get('/RTDB/'+mid),keys),
  db:{list:prefix=>client().list(prefix),get:id=>client().get(id),put:async(id,doc)=>{await client().put(id,doc);return doc;}}};
 })();
