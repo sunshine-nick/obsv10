@@ -279,7 +279,7 @@
           popupKind==="yaxis"?series.flatMap((s,i)=>axisOwner(i)===i?[[String(i),s.mid+" / "+s.key]]:[]):[];
         target.replaceChildren(...values.map(([v,label])=>new Option(label,v)));
         if(values.some(([v])=>v===old))target.value=old;
-        target.parentElement.hidden=popupKind==="layout";
+        target.parentElement.style.display=popupKind==="layout"?"none":"";
         filterTargets();
       }
       function filterTargets(){
@@ -303,6 +303,7 @@
       const fieldsAxis=["axisTitle","axisColor","visible","side","autoRange","min","max","dtick","position","shift","grid","gridColor","showline","axisWidth"];
       function properties(obj,fields){return Object.fromEntries(fields.filter(k=>obj[k]!==undefined).map(k=>[k,obj[k]]));}
       function presetPayload(kind){
+        sync();
         const target=q("#cg3_target").value;
         if(kind==="layout")return copy(layout);
         if(kind==="series"){
@@ -383,11 +384,16 @@
         name=items.length ? items[0].mid + "-" + String(Date.now()).slice(-4) : "";
         title=items.length && items.every(item => item.mid === items[0].mid) ? items[0].mid : "";
         savedId=""; appliedJson=null;closePopup();
-        series = items.map((item,i) => ({
-          mid:item.mid,key:item.key,name:item.key,color:COLORS[i%COLORS.length],
-          side:i%2?"right":"left",visible:true,share:null,autoRange:true,min:0,max:100,
-          position:i%2?1:0,shift:i<2?0:(i%2?50:-50)
-        }));
+        const owners=new Map();
+        series = items.map((item,i) => {
+          const prior=owners.get(item.mid),slot=prior?.slot??owners.size;
+          if(!prior)owners.set(item.mid,{index:i,slot});
+          const side=slot%2?"right":"left";
+          return {mid:item.mid,key:item.key,name:item.key,color:COLORS[i%COLORS.length],
+            side,preferredSide:side,visible:true,share:prior?.index??null,autoRange:true,min:0,max:100,
+            position:side==="right"?1:0,shift:slot<2?0:(side==="right"?50:-50),
+            axisTitle:item.mid,axisColor:COLORS[(prior?.index??i)%COLORS.length],grid:slot===0};
+        });
         kinds.forEach(k=>{q("#cg3_pick_"+k).value="";void refreshPresets(k);});
         render(); changed();
       });
