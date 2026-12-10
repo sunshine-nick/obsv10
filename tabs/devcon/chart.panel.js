@@ -17,7 +17,11 @@ function render(){
   const token=++generation;
   clear();
   if(!selection.size){status.textContent="Select BV metrics in the RTDB panel";return;}
-  const keysFor=mid=>V10.keys(mid).filter(key=>V10.AL[mid]?.view_chart_keys?.has(key));
+  const keysFor=mid=>{
+    const v=V10.AL[mid]?.value;
+    if(v&&typeof v==='object'&&Number.isFinite(v.start_ts)&&Number.isFinite(v.interval)&&Number.isInteger(v.count)&&v.count>0&&Object.hasOwn(v,'P00'))return [];
+    return V10.keys(mid).filter(key=>V10.AL[mid]?.view_chart_keys?.has(key));
+  };
   const mids=[...selection].filter(mid=>keysFor(mid).length);
   if(!mids.length){status.textContent="No numeric series selected";return;}
   if(mids.length>4){status.textContent="Select up to four BV metric groups";return;}
