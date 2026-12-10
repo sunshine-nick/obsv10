@@ -70,6 +70,7 @@
     return v?.form==='series'||!!v&&typeof v==='object'&&Number.isFinite(v.start_ts)&&Number.isFinite(v.interval)&&Number.isInteger(v.count)&&v.count>0&&Object.hasOwn(v,'P00');
   }
   function numericKeys(mid){
+    if(OBS_LIVE_RTDB.AL[mid]?.form==='series')return ['series'];
     if(isProfile(mid))return [];
     const value=OBS_LIVE_RTDB.AL[mid]?.value;
     return value!==null&&typeof value==='object'?Object.keys(value).filter(k=>Number.isFinite(value[k])):Number.isFinite(value)?['value']:[];
@@ -83,7 +84,8 @@
     doc.view_chart_keys=new Set(keys);
     if(keys.length)selected.add(mid);else selected.delete(mid);
     const entry=documents.get(mid);
-    if(entry?.semantic)refreshChecks(entry.node);
+    if(entry?.series)entry.check.checked=keys.includes('series');
+    else if(entry?.semantic)refreshChecks(entry.node);
     IRIS_EE.emit('obs.chart.selection');
   }
   function refreshChecks(node){
@@ -264,8 +266,11 @@
       if(doc.form==='series'){
         const label=document.createElement('span');label.className='dc-rtdb-key';label.textContent=mid;
         const summary=document.createElement('span');summary.className='dc-rtdb-value';
-        row.append(label,summary);list.append(row);
-        const entry={series:true,row,summary};documents.set(mid,entry);updateSeriesRow(entry,doc);
+        const check=document.createElement('input');check.type='checkbox';check.className='dc-rtdb-series-check';
+        check.setAttribute('aria-label','Plot '+mid+' profile');check.checked=selectedKeys(mid).has('series');
+        check.onchange=()=>updateSelection(mid,check.checked?['series']:[]);
+        row.append(check,label,summary);list.append(row);
+        const entry={series:true,row,summary,check};documents.set(mid,entry);updateSeriesRow(entry,doc);
         list.querySelector('.dc-rtdb-empty-message')?.remove();return;
       }
       const check=document.createElement('input');check.type='checkbox';
