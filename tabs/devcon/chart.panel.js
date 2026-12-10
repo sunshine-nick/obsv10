@@ -17,7 +17,8 @@ function render(){
   const token=++generation;
   clear();
   if(!selection.size){status.textContent="Select BV metrics in the RTDB panel";return;}
-  const mids=[...selection].filter(mid=>V10.keys(mid).length);
+  const keysFor=mid=>V10.keys(mid).filter(key=>V10.AL[mid]?.view_chart_keys?.has(key));
+  const mids=[...selection].filter(mid=>keysFor(mid).length);
   if(!mids.length){status.textContent="No numeric series selected";return;}
   if(mids.length>4){status.textContent="Select up to four BV metric groups";return;}
   const axes={},series=[];
@@ -28,7 +29,7 @@ function render(){
       linecolor:color,tickcolor:color,tickfont:{color},title:{text:mid+(V10.AL[mid]?.unit?" ("+V10.AL[mid].unit+")":""),font:{color}}};
     if(i)axis.overlaying="y";
     axes[i===0?"yaxis":"yaxis"+(i+1)]=axis;
-    V10.keys(mid).forEach(key=>{
+    keysFor(mid).forEach(key=>{
       series.push({mid,key,y,plotly:{type:"scatter",mode:"lines",name:key==="value"?mid:mid+"."+key,line:{color:colors[series.length%colors.length],width:2.5,dash:"solid"},fill:"none",opacity:1}});
     });
   });
