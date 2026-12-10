@@ -41,6 +41,10 @@
       .dc-rtdb-children.live .dc-rtdb-unit { margin-left:0; }
       .dc-rtdb-empty { color:var(--text); }
       .dc-rtdb-doc.semantic > details > summary { padding-right:0; }
+      .dc-rtdb-doc.semantic > .dc-rtdb-leaf,
+      .dc-rtdb-doc.semantic.profile { padding-left:1.1em; }
+      .dc-rtdb-doc.semantic.profile { display:flex;align-items:center;gap:5px;white-space:nowrap; }
+      .dc-rtdb-doc.semantic.profile > .dc-rtdb-series-check { margin:3px 6px 3px 4px;flex-shrink:0; }
       .dc-rtdb-doc.semantic .dc-rtdb-children.live { grid-template-columns:minmax(5ch,1fr) minmax(8ch,auto) 5ch; }
       .dc-rtdb-doc.semantic .dc-rtdb-key { overflow:hidden; text-overflow:ellipsis; }
       .devcon .dc-rtdb-series-check { width:13px;height:13px;margin:0 6px 0 0;padding:0;vertical-align:middle;accent-color:var(--acc3); }
@@ -264,6 +268,7 @@
     if(view==='bv'){
       const row=document.createElement('div');row.className='dc-rtdb-doc semantic';
       if(doc.form==='series'){
+        row.classList.add('profile');
         const label=document.createElement('span');label.className='dc-rtdb-key';label.textContent=mid;
         const summary=document.createElement('span');summary.className='dc-rtdb-value';
         const check=document.createElement('input');check.type='checkbox';check.className='dc-rtdb-series-check';
