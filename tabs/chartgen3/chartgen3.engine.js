@@ -187,24 +187,29 @@
     };
   };
 
-  // L→R profiles use elapsed time from the first interval, not epoch labels.
-  function profileX(p){
-    return p.x.map(ts=>(ts-p.x[0])/3600000);
-  }
+  // L→R profiles retain their absolute timestamps; labels use browser local time.
+  function profileX(p){return p.x.slice();}
   function profileAxis(inst){
-    let end=0;
+    let start=Infinity,end=-Infinity;
     for(const mid of Object.keys(inst.profiles)){
       const p=V10.seriesData(mid);
       if(!p?.x?.length)continue;
-      const interval=p.x.length>1?(p.x[1]-p.x[0])/3600000:0;
-      end=Math.max(end,(p.x[p.x.length-1]-p.x[0])/3600000+interval);
+      const interval=p.x.length>1?p.x[1]-p.x[0]:Number(AL[mid]?.value?.interval||0)*1000;
+      start=Math.min(start,p.x[0]);
+      end=Math.max(end,p.x[p.x.length-1]+interval);
     }
-    const step=end>12?4:end>4?1:end>1?.5:.25;
-    const ticks=[];for(let t=0;t<=end;t+=step)ticks.push(t);
-    if(end>0&&ticks[ticks.length-1]!==end)ticks.push(end);
-    const label=t=>{const m=Math.round(t*60);return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');};
-    const axis={...inst.layout.xaxis,type:'linear',tickmode:'array',tickvals:ticks,ticktext:ticks.map(label),autorange:!end};
-    if(end)axis.range=[0,end];else delete axis.range;
+    const valid=Number.isFinite(start)&&Number.isFinite(end)&&end>start;
+    const axis={...inst.layout.xaxis,type:'date',autorange:!valid};
+    for(const k of ['tickvals','ticktext','tickmode','dtick','tick0','range','tickformatstops'])delete axis[k];
+    if(valid){
+      const hours=(end-start)/3600000,step=(hours>48?24:hours>12?4:hours>4?1:hours>1?.5:.25)*3600000;
+      const ticks=[];for(let t=start;t<=end;t+=step)ticks.push(t);
+      if(ticks[ticks.length-1]!==end)ticks.push(end);
+      const fmt=new Intl.DateTimeFormat(undefined,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+      const date=new Intl.DateTimeFormat(undefined,{day:'2-digit',month:'short',year:'numeric'});
+      axis.range=[start,end];axis.tickmode='array';axis.tickvals=ticks;
+      axis.ticktext=ticks.map((t,i)=>fmt.format(t)+((i===0||i===ticks.length-1)?'<br>'+date.format(t):''));
+    }
     return axis;
   }
 
