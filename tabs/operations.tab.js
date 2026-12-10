@@ -14,7 +14,7 @@ devcon.innerHTML = `
     .dc-grid.console-closed .dc-console { display:none; }
     .dc-panel { display:flex; flex-direction:column; min-height:0; }
     .dc-panel h3 { margin:0 0 8px; }
-    .dc-placeholder { color:#b8c3d7; }
+    .dc-placeholder { color:var(--text); }
     .dc-console { overflow:auto; }
     .dc-console-control { flex:none; display:flex; align-items:center; gap:6px;
       padding:0 4px; white-space:nowrap; font-size:.9em; color:var(--text2); cursor:pointer; }
