@@ -239,7 +239,7 @@
             else axis.autorange=true;
             axes[y==="y"?"yaxis":"yaxis"+y.slice(1)] = axis;
           }
-          return {mid:s.mid,key:s.key,y,plotly:{type:"scatter",mode:"lines",name:s.name || s.key,
+          return {mid:s.mid,key:s.key,timebase:s.timebase,y,plotly:{type:"scatter",mode:"lines",name:s.name || s.key,
             line:{color:s.color,width:s.lineWidth??2.5,dash:s.dash||"solid"},
             fill:s.fill||"none",...(s.fillColor?{fillcolor:s.fillColor}:{}),opacity:s.opacity??1}};
         });
@@ -256,7 +256,7 @@
           ...axes
         };
         if (layout.width != null) plotlyLayout.width=layout.width;
-        const doc=NX.ChartGen3.composeDescriptor({kind:"timeseries",name,title,layout:plotlyLayout,
+        const doc=NX.ChartGen3.composeDescriptor({kind:series.some(s=>s.timebase==="lr")?"lr":"timeseries",name,title,layout:plotlyLayout,
           toolbar:{position:layout.rangeBar},series:plotted});
         doc.editor={preferredSides:series.map(s=>s.preferredSide||s.side),seriesPresets:series.map(s=>s.seriesPreset||""),axisPresets:series.map(s=>s.axisPreset||""),layoutPreset};
         return doc;
@@ -438,10 +438,10 @@
         layoutPreset="";
         series=items.map((item,i)=>{
           const side=i%2?"right":"left";
-          return {mid:item.mid,key:item.key,name:item.key,color:COLORS[i%COLORS.length],
+          return {mid:item.mid,key:item.key,timebase:item.timebase,name:item.timebase==='lr'?item.mid:item.key,color:COLORS[i%COLORS.length],
             side,preferredSide:side,visible:true,share:null,autoRange:true,min:0,max:100,
             position:side==="right"?1:0,shift:i<2?0:(side==="right"?50:-50),
-            axisTitle:item.key,axisColor:COLORS[i%COLORS.length],grid:i===0,seriesPreset:"",axisPreset:""};
+            axisTitle:item.timebase==='lr'?(AL[item.mid]?.unit||item.mid):item.key,axisColor:COLORS[i%COLORS.length],grid:i===0,seriesPreset:"",axisPreset:""};
         });
         kinds.forEach(k=>void refreshPresets(k));
         render(); changed();
@@ -467,7 +467,7 @@
         };
         const bound=(doc.bindings || []).map(b => ({...b,plotly:doc.data[b.trace] || {}}));
         series = bound.map((s,i) => ({
-          mid:s.mid,key:s.key,name:s.plotly.name || s.key,
+          mid:s.mid,key:s.key,timebase:s.timebase,name:s.plotly.name || s.key,
           color:s.plotly.line && s.plotly.line.color || COLORS[i%COLORS.length],
           side:(pl[s.plotly.yaxis === "y" ? "yaxis" : "yaxis" + String(s.plotly.yaxis || "y").slice(1)] || {}).side || "left",
           visible:(pl[s.plotly.yaxis === "y" ? "yaxis" : "yaxis" + String(s.plotly.yaxis || "y").slice(1)] || {}).visible !== false,
