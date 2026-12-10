@@ -31,15 +31,15 @@
         '<button class="cg3-btn" id="cg3_save">Save chart</button></div></div>' +
         '<div class="cg3-muted" id="cg3_status" role="status" style="min-height:20px;margin:4px 0"></div>' +
         '<div style="height:calc(100% - 34px);overflow:auto;padding-right:6px">' +
-        '<style>.cg3-section{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0}.cg3-section select{flex:1;min-width:100px}.cg3-edit-popup{position:absolute;z-index:20;left:195px;top:15px;width:min(560px,calc(100% - 210px));max-height:calc(100% - 30px);overflow:auto;background:#101623;color:#e6eefb;border:1px solid #48566b;border-radius:10px;padding:14px;box-shadow:0 12px 35px #0009;box-sizing:border-box}.cg3-edit-popup[hidden],.cg3-editor-body[hidden]{display:none!important}.cg3-edit-popup input,.cg3-edit-popup select{min-width:0}.cg3-preset-name{flex:1;min-width:100px}</style>' +
+        '<style>.cg3-section{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0}.cg3-section select{flex:1;min-width:100px}.cg3-edit-popup{position:absolute;z-index:20;left:195px;top:15px;width:min(560px,calc(100% - 210px));max-height:calc(100% - 30px);overflow:auto;background:#101623;color:#fff;border:1px solid #48566b;border-radius:10px;padding:14px;box-shadow:0 12px 35px #0009;box-sizing:border-box}.cg3-edit-popup[hidden],.cg3-editor-body[hidden]{display:none!important}.cg3-edit-popup input,.cg3-edit-popup select{min-width:0}.cg3-preset-name{flex:1;min-width:100px}</style>' +
         '<div class="cg3-card"><h4>Chart</h4><div id="cg3_identity"></div></div>' +
-        '<style>.cg3-mid-list{display:grid;grid-template-columns:minmax(60px,1fr) minmax(60px,1fr) 25px minmax(60px,1fr) 25px;gap:4px;align-items:center;font-size:12px}.cg3-mid-list select,.cg3-compact select,.cg3-compact input{width:100%;min-width:0;background:#0c1220;color:#e6eefb;border:1px solid #48566b;border-radius:4px;padding:4px;font:inherit}.cg3-mid-list button,.cg3-compact button{background:#242d3c;color:#e6eefb;border:1px solid #48566b;border-radius:4px;padding:4px;cursor:pointer}.cg3-mid-list .metric{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cg3-mid-list .head{color:#9fb3d8;font-size:11px}.cg3-compact .cg3-btn{background:#242d3c;border-color:#48566b;color:#e6eefb;padding:4px 7px}.cg3-compact .cg3-btn:hover,.cg3-mid-list button:hover{border-color:#e87932}</style>' +
+        '<style>.cg3-mid-list{display:grid;grid-template-columns:minmax(60px,1fr) minmax(60px,1fr) 25px minmax(60px,1fr) 25px;gap:4px;align-items:center;font-size:12px}.cg3-mid-list select,.cg3-compact select,.cg3-compact input{width:100%;min-width:0;background:#0c1220;color:#fff;border:1px solid #48566b;border-radius:4px;padding:4px;font:inherit}.cg3-mid-list button,.cg3-compact button{background:#242d3c;color:#fff;border:1px solid #48566b;border-radius:4px;padding:4px;cursor:pointer}.cg3-mid-list .metric{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cg3-mid-list .head{color:#fff;font-size:12px;font-weight:700}.cg3-compact .cg3-btn{background:#242d3c;border-color:#48566b;color:#fff;padding:4px 7px}.cg3-compact .cg3-btn:hover,.cg3-mid-list button:hover{border-color:#e87932}</style>' +
         '<div style="height:10px"></div><div class="cg3-card"><h4>Series</h4><div class="cg3-mid-list" id="cg3_rows"></div><div class="cg3-muted" id="cg3_summary_series"></div></div>' +
         '<div style="height:10px"></div><div class="cg3-card"><h4>Layout</h4><div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px"><select id="cg3_pick_layout" aria-label="Layout definition"></select><button data-edit="layout">Edit</button></div><div class="cg3-muted" id="cg3_summary_layout"></div></div>' +
         '<div style="height:10px"></div><button class="cg3-btn" id="cg3_edit_toggle">Edit descriptor (advanced)</button>' +
         '<div id="cg3_editor" style="display:none"><div style="height:10px"></div><div class="cg3-card"><h4>Saved ChartGen3 descriptor</h4>' +
         '<div class="cg3-muted">The saved v4 descriptor remains self-contained. Editing visual controls regenerates the JSON.</div>' +
-        '<textarea id="cg3_json" spellcheck="false" style="width:100%;height:220px;box-sizing:border-box;background:#0b0f17;color:#e6eefb;font:12px monospace"></textarea>' +
+        '<textarea id="cg3_json" spellcheck="false" style="width:100%;height:220px;box-sizing:border-box;background:#0b0f17;color:#fff;font:12px monospace"></textarea>' +
         '<button class="cg3-btn" id="cg3_apply">Apply edits to preview</button></div></div></div>' +
         '<div class="cg3-edit-popup" id="cg3_popup" hidden><div class="cg3-hdr"><strong id="cg3_popup_title"></strong><button class="cg3-btn" id="cg3_popup_close">Close</button></div>' +
         '<div class="cg3-section"><label for="cg3_target">Target</label><select class="cg3-btn" id="cg3_target"></select></div>' +
@@ -74,24 +74,31 @@
       }
       function renderSeries() {
         const host=q("#cg3_series"), axes=q("#cg3_axes");
+        const axisRow=(heading,controls,extra="")=>
+          '<div class="cg3-axis-row"><strong>'+heading+'</strong><div class="cg3-axis-fields">'+controls.join("")+extra+'</div></div>';
         host.innerHTML=series.map((s,i)=>{
           const p="cg3_s"+i+"_";
           const share='<option value="own">Own axis</option>'+series.slice(0,i).map((previous,j)=>'<option value="'+j+'"'+(s.share===j?" selected":"")+'>Share '+esc(previous.name||previous.key)+'</option>').join("");
-          return '<div data-mid="'+esc(s.mid)+'" data-series-index="'+i+'" style="border-top:1px solid #263448;padding:10px 0"><strong>'+esc(s.mid)+' / '+esc(s.key)+'</strong>'+
-            row("Series",[
-              cell("Name",input(p+"name",s.name)),cell("Colour",input(p+"color",s.color,"color")),
-              cell("Line width",number(p+"lineWidth",s.lineWidth??2.5,0.5,0,20)),
-              cell("Line style",select(p+"dash",["solid","dot","dash","longdash","dashdot","longdashdot"],s.dash||"solid")),
-              cell("Fill",select(p+"fill",["none","tozeroy","tonexty"],s.fill||"none")),
+          return '<div data-mid="'+esc(s.mid)+'" data-series-index="'+i+'" style="padding:4px 0">'+
+            axisRow("Series",[
+              cell("Name",input(p+"name",s.name)),
+              cell("Colour",input(p+"color",s.color,"color"))
+            ])+
+            axisRow("Line",[
+              cell("Width",number(p+"lineWidth",s.lineWidth??2.5,0.5,0,20)),
+              cell("Style",select(p+"dash",["solid","dot","dash","longdash","dashdot","longdashdot"],s.dash||"solid"))
+            ])+
+            axisRow("Fill",[
+              cell("Style",select(p+"fill",["none","tozeroy","tonexty"],s.fill||"none")),
               cell("Fill colour",input(p+"fillColor",s.fillColor||"")),
-              cell("Opacity",number(p+"opacity",s.opacity??1,0.05,0,1)),
+              cell("Opacity",number(p+"opacity",s.opacity??1,0.05,0,1))
+            ])+
+            axisRow("Axis",[
               cell("Preferred side",select(p+"preferredSide",["left","right"],s.preferredSide||s.side)),
               cell("Axis",'<select class="cg3-btn" id="'+p+'share" style="width:100%">'+share+'</select>')
             ])+'</div>';
         }).join("")||'<div class="cg3-muted">Select RTDB metrics to begin.</div>';
-        const axisRow=(heading,controls,extra="")=>
-          '<div class="cg3-axis-row"><strong>'+heading+'</strong><div class="cg3-axis-fields">'+controls.join("")+extra+'</div></div>';
-        axes.innerHTML='<style>.cg3-axis-row{display:grid;grid-template-columns:104px minmax(0,1fr);gap:10px;align-items:start;padding:9px 0;border-top:1px solid #263448}.cg3-axis-row>strong{color:#fff;font-size:13px;padding-top:21px;white-space:nowrap}.cg3-axis-fields,.cg3-axis-range{display:flex;flex-wrap:wrap;gap:6px;align-items:end;min-width:0}.cg3-axis-fields>label,.cg3-axis-range>label{flex:0 0 auto;width:max-content;max-width:100%;min-width:0;font-size:12px}.cg3-axis-fields>label:has(input[id$="_axisTitle"]){width:120px}.cg3-axis-fields>label:has(input[type=color]){width:64px}.cg3-axis-fields>label:has(select){width:72px}.cg3-axis-fields>label:has(select[id$="_auto"]){width:76px}.cg3-axis-fields>label:has(input[type=number]),.cg3-axis-range>label:has(input[type=number]){width:76px}.cg3-axis-fields label span{color:#fff;font-size:12px;white-space:normal}.cg3-axis-fields input,.cg3-axis-fields select{height:28px;padding:3px 5px;font-size:12px;box-sizing:border-box;max-width:100%}.cg3-axis-fields input[type=color]{padding:3px}.cg3-axis-range{flex:0 1 auto}.cg3-axis-range[hidden]{display:none!important}.cg3-axis-range>label{flex:0 0 76px;max-width:76px}</style>'+ (series.map((s,i)=>{
+        axes.innerHTML='<style>.cg3-axis-row{display:grid;grid-template-columns:104px minmax(0,1fr);gap:10px;align-items:start;padding:9px 0;border-top:1px solid #263448}.cg3-axis-row>strong{color:#fff;font-size:15px;padding-top:21px;white-space:nowrap}.cg3-axis-fields,.cg3-axis-range{display:flex;flex-wrap:wrap;gap:6px;align-items:end;min-width:0}.cg3-axis-fields>label,.cg3-axis-range>label{flex:0 0 auto;width:max-content;max-width:100%;min-width:0;font-size:12px}.cg3-axis-fields>label:has(input[id$="_axisTitle"]),.cg3-axis-fields>label:has(input[id$="_name"]){width:120px}.cg3-axis-fields>label:has(input[id$="_fillColor"]){width:100px}.cg3-axis-fields>label:has(select[id$="_dash"]),.cg3-axis-fields>label:has(select[id$="_fill"]),.cg3-axis-fields>label:has(select[id$="_preferredSide"]){width:100px}.cg3-axis-fields>label:has(select[id$="_share"]){width:145px}.cg3-axis-fields>label:has(input[type=color]){width:64px}.cg3-axis-fields>label:has(select){width:72px}.cg3-axis-fields>label:has(select[id$="_dash"]),.cg3-axis-fields>label:has(select[id$="_fill"]),.cg3-axis-fields>label:has(select[id$="_preferredSide"]){width:100px}.cg3-axis-fields>label:has(select[id$="_share"]){width:145px}.cg3-axis-fields>label:has(select[id$="_auto"]){width:76px}.cg3-axis-fields>label:has(input[type=number]),.cg3-axis-range>label:has(input[type=number]){width:76px}.cg3-axis-fields label span{color:#fff;font-size:12px;white-space:normal}.cg3-axis-fields input,.cg3-axis-fields select{height:28px;padding:3px 5px;font-size:12px;box-sizing:border-box;max-width:100%}.cg3-axis-fields input[type=color]{padding:3px}.cg3-axis-range{flex:0 1 auto}.cg3-axis-range[hidden]{display:none!important}.cg3-axis-range>label{flex:0 0 76px;max-width:76px}</style>'+ (series.map((s,i)=>{
           const p="cg3_s"+i+"_";
           return '<div data-axis="'+i+'" style="padding:4px 0">'+
             axisRow("Axis",[
