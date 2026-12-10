@@ -38,10 +38,10 @@
       .cg3-wrap button,.cg3-wrap input,.cg3-wrap select{font:inherit;color:var(--text)}.cg3-btn:hover{filter:brightness(1.07)}
       .cg3-btn:disabled{opacity:.5;cursor:default}
       .cg3-list{flex:1;min-height:0;overflow:auto;padding-right:6px}
-      .cg3-midname{margin:10px 0 6px 0;padding-top:10px;border-top:1px solid var(--border);color:#fff;font-weight:700;font-size:1.1em}
+      .cg3-midname{margin:10px 0 6px 0;padding-top:10px;border-top:1px solid var(--border);color:#ffae72;font-weight:700;font-size:1.1em}
       .cg3-row{display:flex;align-items:center;gap:8px;padding:5px 0}
       .cg3-row label{cursor:pointer}
-      .cg3-k{color:#fff}
+      .cg3-k{color:#ffae72}
       .cg3-muted{color:#fff}
       .cg3-card{border:1px solid var(--border);border-radius:10px;padding:12px;background:var(--bg)}
       .cg3-card h4{margin:0 0 12px 0;color:#fff;font-size:1.2em;font-weight:700}
