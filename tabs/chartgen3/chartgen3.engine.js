@@ -44,7 +44,7 @@
     }
     
     bar.innerHTML = html;
-    if(inst.chartKind!=="timeseries")for(const b of bar.querySelectorAll("[data-min]"))b.disabled=true;
+    if(inst.chartKind!=="timeseries")for(const b of bar.querySelectorAll("[data-min]"))b.remove();
 
     bar.onclick = (e) => {
       const b = e.target;
@@ -63,7 +63,7 @@
 
     };
 
-    host.appendChild(bar);
+    if(bar.childElementCount)host.appendChild(bar);
     return bar;
   }
 
