@@ -89,35 +89,44 @@
               cell("Axis",'<select class="cg3-btn" id="'+p+'share" style="width:100%">'+share+'</select>')
             ])+'</div>';
         }).join("")||'<div class="cg3-muted">Select RTDB metrics to begin.</div>';
-        axes.innerHTML=series.map((s,i)=>{
+        const axisRow=(heading,controls,extra="")=>
+          '<div class="cg3-axis-row"><strong>'+heading+'</strong><div class="cg3-axis-fields">'+controls.join("")+extra+'</div></div>';
+        axes.innerHTML='<style>.cg3-axis-row{display:grid;grid-template-columns:104px minmax(0,1fr);gap:10px;align-items:start;padding:9px 0;border-top:1px solid #263448}.cg3-axis-row>strong{color:#fff;font-size:13px;padding-top:21px;white-space:nowrap}.cg3-axis-fields,.cg3-axis-range{display:flex;flex-wrap:wrap;gap:6px;align-items:end;min-width:0}.cg3-axis-fields>label,.cg3-axis-range>label{flex:0 1 88px;min-width:0;font-size:12px}.cg3-axis-fields>label:first-child{flex-basis:100px}.cg3-axis-fields label span{color:#fff;font-size:12px;white-space:normal}.cg3-axis-fields input,.cg3-axis-fields select{height:28px;padding:3px 5px;font-size:12px}.cg3-axis-fields input[type=color]{padding:3px}.cg3-axis-range{flex:1 1 240px}.cg3-axis-range[hidden]{display:none!important}.cg3-axis-range>label{flex:1 1 65px;max-width:95px}</style>'+ (series.map((s,i)=>{
           const p="cg3_s"+i+"_";
-          return '<div data-axis="'+i+'" style="border-top:1px solid #263448;padding:10px 0"><strong>'+esc(s.mid)+' / '+esc(s.key)+'</strong>'+
-            row("Axis",[
+          return '<div data-axis="'+i+'" style="padding:4px 0">'+
+            axisRow("Axis",[
               cell("Title",input(p+"axisTitle",s.axisTitle??s.name)),
               cell("Colour",input(p+"axisColor",s.axisColor||s.color,"color")),
-              cell("Show",select(p+"visible",["yes","no"],s.visible?"yes":"no")),
-              cell("Side",select(p+"side",["left","right"],s.side)),
-              cell("Auto range",select(p+"auto",["yes","no"],s.autoRange?"yes":"no"))
+              cell("Show",select(p+"visible",["yes","no"],s.visible?"yes":"no"))
             ])+
-            row("Scale",[
-              cell("Min",number(p+"min",s.min,"any",-1e12,1e12)),
-              cell("Max",number(p+"max",s.max,"any",-1e12,1e12)),
-              cell("Tick interval (blank = auto)",number(p+"dtick",s.dtick??"","any",0,1e12)),
+            axisRow("Axis side",[
+              cell("Side",select(p+"side",["left","right"],s.side))
+            ])+
+            axisRow("Axis position",[
               cell("Position",number(p+"position",s.position,0.01,0,1)),
               cell("Offset (px)",number(p+"shift",s.shift,1,-300,300))
             ])+
-            row("Style",[
+            axisRow("Scale",[
+              cell("Auto range",select(p+"auto",["yes","no"],s.autoRange?"yes":"no"))
+            ],'<div class="cg3-axis-range" id="'+p+'range_fields"'+(s.autoRange?' hidden':'')+'>'+
+              cell("Min",number(p+"min",s.min,"any",-1e12,1e12))+
+              cell("Max",number(p+"max",s.max,"any",-1e12,1e12))+
+              cell("Tick interval",number(p+"dtick",s.dtick??"","any",0,1e12))+'</div>')+
+            axisRow("Style",[
               cell("Grid",select(p+"grid",["yes","no"],(s.grid??i===0)?"yes":"no")),
               cell("Grid colour",input(p+"gridColor",s.gridColor||"#263448","color")),
               cell("Axis line",select(p+"showline",["yes","no"],s.showline===false?"no":"yes")),
               cell("Line width",number(p+"axisWidth",s.axisWidth??1,1,1,10))
             ])+'</div>';
-        }).join("")||'<div class="cg3-muted">Select RTDB metrics to begin.</div>';
+        }).join("")||'<div class="cg3-muted">Select RTDB metrics to begin.</div>');
         [host,axes].forEach(el=>el.querySelectorAll("input,select").forEach(control=>
           control.addEventListener(control.type==="text"||control.type==="number"?"input":"change",()=>{
             const i=Number(control.id.match(/^cg3_s(\d+)_/)?.[1]);
             if(control.id.endsWith("_side")&&Number.isInteger(i)){
               q("#cg3_s"+i+"_position").value=control.value==="right"?1:0;
+            }
+            if(control.id.endsWith("_auto")&&Number.isInteger(i)){
+              q("#cg3_s"+i+"_range_fields").hidden=control.value==="yes";
             }
             sync();
             if(control.id.endsWith("_share")){series[i].axisPreset="";refreshTargets();}
