@@ -67,7 +67,7 @@
   globalThis.OBS_CHART_SELECTION=selected;
   function isProfile(mid){
     const v=OBS_LIVE_RTDB.AL[mid]?.value;
-    return !!v&&typeof v==='object'&&Number.isFinite(v.start_ts)&&Number.isFinite(v.interval)&&Number.isInteger(v.count)&&v.count>0&&Object.hasOwn(v,'P00');
+    return v?.form==='series'||!!v&&typeof v==='object'&&Number.isFinite(v.start_ts)&&Number.isFinite(v.interval)&&Number.isInteger(v.count)&&v.count>0&&Object.hasOwn(v,'P00');
   }
   function numericKeys(mid){
     if(isProfile(mid))return [];
@@ -250,12 +250,24 @@
     label.textContent=mid;
     node.el.querySelector('summary').title=label.textContent;
   }
+  function updateSeriesRow(entry,doc){
+    const v=doc.value;
+    entry.summary.textContent=' SeriesBV ['+v.count+'] '+doc.unit;
+    entry.row.title='Start: '+new Date(v.start_ts).toLocaleString()+' · interval: '+v.interval+' s';
+  }
   function addDocument(mid) {
     if (documents.has(mid)) return;
     const doc = OBS_LIVE_RTDB.AL[mid];
     if(!doc||doc.kind!==view||(view==='bv'&&device&&doc.cid!==device))return;
     if(view==='bv'){
       const row=document.createElement('div');row.className='dc-rtdb-doc semantic';
+      if(doc.form==='series'){
+        const label=document.createElement('span');label.className='dc-rtdb-key';label.textContent=mid;
+        const summary=document.createElement('span');summary.className='dc-rtdb-value';
+        row.append(label,summary);list.append(row);
+        const entry={series:true,row,summary};documents.set(mid,entry);updateSeriesRow(entry,doc);
+        list.querySelector('.dc-rtdb-empty-message')?.remove();return;
+      }
       const check=document.createElement('input');check.type='checkbox';
       check.setAttribute('aria-label','Plot all '+mid+' series');
       check.onchange=()=>updateSelection(mid,check.checked?numericKeys(mid):[]);
@@ -342,6 +354,9 @@
     if(metric.kind==='bv')updateDevices();
     if(!documents.has(mid)){addDocument(mid);return;}
     const node=documents.get(mid);
+    const doc=OBS_LIVE_RTDB.AL[mid];
+    if(view==='bv'&&Boolean(node.series)!==(doc.form==='series')){node.row.remove();documents.delete(mid);selected.delete(mid);delete doc.view_chart_keys;addDocument(mid);IRIS_EE.emit('obs.chart.selection');return;}
+    if(node.series){updateSeriesRow(node,doc);return;}
     if(node.semantic){
       const n=node.node,v=n.read();
       if(n.branch!==isBranch(v)){node.row.remove();documents.delete(mid);addDocument(mid);return;}
