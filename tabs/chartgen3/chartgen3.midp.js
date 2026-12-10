@@ -25,6 +25,7 @@
       const PRESETS="/OBS/ChartGen3/";
       const copy=v=>JSON.parse(JSON.stringify(v));
       const kinds=["series","yaxis","layout"];
+      const presets={series:[],yaxis:[],layout:[]};let layoutPreset="",popupIndex=0,loaded=false;
       root.innerHTML =
         '<div class="cg3-hdr"><strong>ChartGen3</strong><div>' +
         '<button class="cg3-btn" id="cg3_save">Save chart</button></div></div>' +
@@ -32,7 +33,9 @@
         '<div style="height:calc(100% - 34px);overflow:auto;padding-right:6px">' +
         '<style>.cg3-section{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0}.cg3-section select{flex:1;min-width:100px}.cg3-edit-popup{position:absolute;z-index:20;left:195px;top:15px;width:min(560px,calc(100% - 210px));max-height:calc(100% - 30px);overflow:auto;background:#101623;color:#e6eefb;border:1px solid #48566b;border-radius:10px;padding:14px;box-shadow:0 12px 35px #0009;box-sizing:border-box}.cg3-edit-popup[hidden],.cg3-editor-body[hidden]{display:none!important}.cg3-edit-popup input,.cg3-edit-popup select{min-width:0}.cg3-preset-name{flex:1;min-width:100px}</style>' +
         '<div class="cg3-card"><h4>Chart</h4><div id="cg3_identity"></div></div>' +
-        kinds.map(k=>'<div style="height:10px"></div><div class="cg3-card"><h4>'+({series:"Series",yaxis:"Y axes",layout:"Layout"}[k])+'</h4><div class="cg3-section"><select class="cg3-btn" id="cg3_pick_'+k+'" aria-label="Saved '+k+' definitions"><option value="">Custom</option></select><button class="cg3-btn" data-edit="'+k+'">Edit</button></div><div class="cg3-muted" id="cg3_summary_'+k+'"></div></div>').join("") +
+        '<style>.cg3-mid-list{display:grid;grid-template-columns:minmax(60px,1fr) minmax(60px,1fr) 25px minmax(60px,1fr) 25px;gap:4px;align-items:center;font-size:12px}.cg3-mid-list select,.cg3-compact select,.cg3-compact input{width:100%;min-width:0;background:#0c1220;color:#e6eefb;border:1px solid #48566b;border-radius:4px;padding:4px;font:inherit}.cg3-mid-list button,.cg3-compact button{background:#242d3c;color:#e6eefb;border:1px solid #48566b;border-radius:4px;padding:4px;cursor:pointer}.cg3-mid-list .metric{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cg3-mid-list .head{color:#9fb3d8;font-size:11px}.cg3-compact .cg3-btn{background:#242d3c;border-color:#48566b;color:#e6eefb;padding:4px 7px}.cg3-compact .cg3-btn:hover,.cg3-mid-list button:hover{border-color:#e87932}</style>' +
+        '<div style="height:10px"></div><div class="cg3-card"><h4>Series</h4><div class="cg3-mid-list" id="cg3_rows"></div><div class="cg3-muted" id="cg3_summary_series"></div></div>' +
+        '<div style="height:10px"></div><div class="cg3-card"><h4>Layout</h4><div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px"><select id="cg3_pick_layout" aria-label="Layout definition"></select><button data-edit="layout">Edit</button></div><div class="cg3-muted" id="cg3_summary_layout"></div></div>' +
         '<div style="height:10px"></div><button class="cg3-btn" id="cg3_edit_toggle">Edit descriptor (advanced)</button>' +
         '<div id="cg3_editor" style="display:none"><div style="height:10px"></div><div class="cg3-card"><h4>Saved ChartGen3 descriptor</h4>' +
         '<div class="cg3-muted">The saved v4 descriptor remains self-contained. Editing visual controls regenerates the JSON.</div>' +
@@ -44,6 +47,7 @@
         '<div class="cg3-muted" id="cg3_preset_status" role="status"></div>' +
         '<div class="cg3-editor-body" id="cg3_series"></div><div class="cg3-editor-body" id="cg3_axes"></div><div class="cg3-editor-body" id="cg3_layout"></div></div>';
       const q = selector => root.querySelector(selector);
+      root.classList.add("cg3-compact");
       const status = msg => { q("#cg3_status").textContent = msg; };
       let jsonDirty = false;
       const select = (id, values, chosen) =>
@@ -73,7 +77,7 @@
         host.innerHTML=series.map((s,i)=>{
           const p="cg3_s"+i+"_";
           const share='<option value="own">Own axis</option>'+series.slice(0,i).map((previous,j)=>'<option value="'+j+'"'+(s.share===j?" selected":"")+'>Share '+esc(previous.name||previous.key)+'</option>').join("");
-          return '<div data-mid="'+esc(s.mid)+'" style="border-top:1px solid #263448;padding:10px 0"><strong>'+esc(s.mid)+' / '+esc(s.key)+'</strong>'+
+          return '<div data-mid="'+esc(s.mid)+'" data-series-index="'+i+'" style="border-top:1px solid #263448;padding:10px 0"><strong>'+esc(s.mid)+' / '+esc(s.key)+'</strong>'+
             row("Series",[
               cell("Name",input(p+"name",s.name)),cell("Colour",input(p+"color",s.color,"color")),
               cell("Line width",number(p+"lineWidth",s.lineWidth??2.5,0.5,0,20)),
@@ -115,16 +119,16 @@
             if(control.id.endsWith("_side")&&Number.isInteger(i)){
               q("#cg3_s"+i+"_position").value=control.value==="right"?1:0;
             }
-            sync(); if(control.id.endsWith("_share"))refreshTargets();changed();
+            sync();
+            if(control.id.endsWith("_share")){series[i].axisPreset="";refreshTargets();}
+            if(popupKind==="yaxis"){const owner=axisOwner(i);series.forEach((v,j)=>{if(j!==owner&&axisOwner(j)===owner)Object.assign(v,properties(series[owner],fieldsAxis));});}
+            changed();
           })));
         refreshTargets();
       }
 
       function renderIdentity() {
-        q("#cg3_identity").innerHTML = row("Chart",[
-          cell("Descriptor name",input("cg3_name",name)),
-          cell("Chart title",input("cg3_title",title))
-        ]);
+        q("#cg3_identity").innerHTML = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">'+cell("Name",input("cg3_name",name))+cell("Title",input("cg3_title",title))+'</div>';
         q("#cg3_identity").querySelectorAll("input").forEach(el =>
           el.addEventListener("input", () => { sync(); changed(); }));
       }
@@ -238,7 +242,7 @@
         if (layout.width != null) plotlyLayout.width=layout.width;
         const doc=NX.ChartGen3.composeDescriptor({kind:"timeseries",name,title,layout:plotlyLayout,
           toolbar:{position:layout.rangeBar},series:plotted});
-        doc.editor={preferredSides:series.map(s=>s.preferredSide||s.side)};
+        doc.editor={preferredSides:series.map(s=>s.preferredSide||s.side),seriesPresets:series.map(s=>s.seriesPreset||""),axisPresets:series.map(s=>s.axisPreset||""),layoutPreset};
         return doc;
       }
 
@@ -268,34 +272,53 @@
         status(savedId ? " Saved: " + savedId : "");
       }
 
+      function presetOptions(kind,id){
+        const entries=presets[kind].slice();
+        if(id&&!entries.some(([v])=>v===id))entries.push([id,id.split("/").pop()]);
+        return '<option value="">Custom</option>'+entries.map(([v,label])=>'<option value="'+esc(v)+'"'+(id===v?' selected':'')+'>'+esc(label)+'</option>').join("");
+      }
+      function renderRows(){
+        const host=q("#cg3_rows");
+        host.innerHTML=series.length?'<span class="head">Metric</span><span class="head">Series</span><span></span><span class="head">Y-axis</span><span></span>'+series.map((s,i)=>{
+          const label=s.mid+" / "+s.key;
+          return '<span class="metric" title="'+esc(label)+'">'+esc(label)+'</span>'+
+          '<select data-kind="series" data-index="'+i+'" title="Series definition: '+esc(label)+'">'+presetOptions("series",s.seriesPreset)+'</select>'+
+          '<button data-kind="series" data-index="'+i+'" title="Edit series: '+esc(label)+'" aria-label="Edit series">✎</button>'+
+          '<select data-kind="yaxis" data-index="'+i+'" title="Y-axis definition: '+esc(label)+'">'+presetOptions("yaxis",s.axisPreset)+'</select>'+
+          '<button data-kind="yaxis" data-index="'+i+'" title="Edit Y-axis: '+esc(label)+'" aria-label="Edit Y-axis">✎</button>';
+        }).join(""):'<span style="grid-column:1/-1" class="cg3-muted">Select RTDB metrics to begin.</span>';
+        host.querySelectorAll("select").forEach(el=>el.onchange=()=>void recallPreset(el.dataset.kind,el.value,Number(el.dataset.index)));
+        host.querySelectorAll("button").forEach(el=>el.onclick=()=>openPopup(el.dataset.kind,Number(el.dataset.index)));
+        const pick=q("#cg3_pick_layout");pick.innerHTML=presetOptions("layout",layoutPreset);pick.value=layoutPreset;
+      }
       function summaries(){
-        q("#cg3_summary_series").textContent=series.length+" series · "+new Set(series.map(s=>s.mid)).size+" MID(s)";
-        q("#cg3_summary_yaxis").textContent=new Set(series.map((_,i)=>axisOwner(i))).size+" axes";
+        q("#cg3_summary_series").textContent=series.length+" series · "+new Set(series.map((_,i)=>axisOwner(i))).size+" axes";
         q("#cg3_summary_layout").textContent=(layout.width==null?"Auto width":layout.width+" px")+" × "+layout.height+" px · controls "+layout.rangeBar;
+        renderRows();
       }
       function refreshTargets(){
-        const target=q("#cg3_target"),old=target.value;
-        const values=popupKind==="series"?[...new Set(series.map(s=>s.mid))].map(mid=>[mid,mid]):
-          popupKind==="yaxis"?series.flatMap((s,i)=>axisOwner(i)===i?[[String(i),s.mid+" / "+s.key]]:[]):[];
-        target.replaceChildren(...values.map(([v,label])=>new Option(label,v)));
-        if(values.some(([v])=>v===old))target.value=old;
-        target.parentElement.style.display=popupKind==="layout"?"none":"";
+        const target=q("#cg3_target");
+        target.replaceChildren(...series.map((s,i)=>new Option(s.mid+" / "+s.key,String(i))));
+        target.value=String(popupIndex);
+        target.parentElement.style.display="none";
         filterTargets();
       }
       function filterTargets(){
-        const target=q("#cg3_target").value;
-        q("#cg3_series").querySelectorAll("[data-mid]").forEach(el=>el.hidden=el.dataset.mid!==target);
-        q("#cg3_axes").querySelectorAll("[data-axis]").forEach(el=>el.hidden=el.dataset.axis!==target);
+        const owner=axisOwner(popupIndex);
+        q("#cg3_series").querySelectorAll("[data-series-index]").forEach(el=>el.hidden=Number(el.dataset.seriesIndex)!==popupIndex);
+        q("#cg3_axes").querySelectorAll("[data-axis]").forEach(el=>el.hidden=Number(el.dataset.axis)!==owner);
       }
       function closePopup(){popupKind="";presetEpoch++;q("#cg3_popup").hidden=true;}
-      function openPopup(kind){
-        popupKind=kind;presetEpoch++;
+      function selectedPreset(kind,i){return kind==="layout"?layoutPreset:kind==="series"?series[i]?.seriesPreset||"":series[i]?.axisPreset||"";}
+      function openPopup(kind,i=0){
+        if(kind!=="layout"&&!series[i])return;
+        popupKind=kind;popupIndex=i;presetEpoch++;
         q("#cg3_popup").hidden=false;
-        q("#cg3_popup_title").textContent={series:"Series editor",yaxis:"Y-axis editor",layout:"Layout editor"}[kind];
+        q("#cg3_popup_title").textContent=({series:"Series editor",yaxis:"Y-axis editor",layout:"Layout editor"}[kind])+(kind==="layout"?"":" — "+series[i].mid+" / "+series[i].key);
         q("#cg3_series").hidden=kind!=="series";q("#cg3_axes").hidden=kind!=="yaxis";q("#cg3_layout").hidden=kind!=="layout";
         q("#cg3_preset_status").textContent="";
-        const pick=q("#cg3_pick_"+kind);
-        q("#cg3_preset_name").value=pick.value?pick.selectedOptions[0].textContent:"";
+        const id=selectedPreset(kind,i);
+        q("#cg3_preset_name").value=presets[kind].find(([v])=>v===id)?.[1]||id.split("/").pop()||"";
         refreshTargets();
         void refreshPresets(kind);
       }
@@ -304,97 +327,101 @@
       function properties(obj,fields){return Object.fromEntries(fields.filter(k=>obj[k]!==undefined).map(k=>[k,obj[k]]));}
       function presetPayload(kind){
         sync();
-        const target=q("#cg3_target").value;
         if(kind==="layout")return copy(layout);
-        if(kind==="series"){
-          const members=series.filter(s=>s.mid===target);
-          if(!members.length)throw Error("Select a MID first");
-          return {mid:target,series:members.map(s=>({key:s.key,...properties(s,fieldsSeries)}))};
-        }
-        if(!series[target]||target==="")throw Error("Select an axis first");
-        return properties(series[Number(target)],fieldsAxis);
+        if(!series[popupIndex])throw Error("Select a series first");
+        if(kind==="series")return properties(series[popupIndex],fieldsSeries);
+        return properties(series[axisOwner(popupIndex)],fieldsAxis);
       }
-      async function refreshPresets(kind,selectedId){
-        const pick=q("#cg3_pick_"+kind),old=selectedId??pick.value;
+      async function refreshPresets(kind){
         try{
           const ids=await DB1.list(PRESETS+kind+"/");
           const rows=await Promise.all(ids.map(async id=>{try{const d=await DB1.get(id);return d.kind===kind?[id,d.name||id.split("/").pop()]:null;}catch{return null;}}));
-          pick.replaceChildren(new Option("Custom",""),...rows.filter(Boolean).map(([id,label])=>new Option(label,id)));
-          if([...pick.options].some(o=>o.value===old))pick.value=old;
+          presets[kind]=rows.filter(Boolean);renderRows();
         }catch(e){if(popupKind===kind)q("#cg3_preset_status").textContent="Definition list unavailable: "+e.message;}
       }
-      async function recallPreset(kind,id){
-        if(!id)return;
-        if(presetBusy)return;
-        openPopup(kind);
-        const epoch=presetEpoch,target=q("#cg3_target").value;
-        presetBusy=true;
-        try{
-          const doc=await DB1.get(id);
-          if(epoch!==presetEpoch||popupKind!==kind||target!==q("#cg3_target").value)return;
-          if(doc.kind!==kind||!doc.properties)throw Error("Invalid definition");
-          const p=doc.properties;
-          if(kind==="layout")layout=copy(p);
-          else if(kind==="series"){
-            let matched=0;
-            series.filter(s=>s.mid===target).forEach(s=>{const src=p.series?.find(v=>v.key===s.key);if(src){Object.assign(s,properties(src,fieldsSeries));matched++;}});
-            if(!matched)throw Error("No matching series keys in this MID");
-          }else{
-            if(target===""||!series[Number(target)])throw Error("Select an axis first");
-            Object.assign(series[Number(target)],properties(p,fieldsAxis));
-          }
-          renderSeries();renderLayout();changed();
-          q("#cg3_preset_name").value=doc.name||"";
-          q("#cg3_preset_status").textContent="Definition recalled";
-        }catch(e){q("#cg3_preset_status").textContent=e.message;}
-        finally{presetBusy=false;}
+      function detachAxis(i){
+        const owner=axisOwner(i), group=series.map((_,j)=>j).filter(j=>axisOwner(j)===owner&&j!==i);
+        const props=properties(series[owner],fieldsAxis);
+        if(group.length){const next=group[0];Object.assign(series[next],props);series[next].share=null;group.slice(1).forEach(j=>series[j].share=next);}
+        Object.assign(series[i],props);series[i].share=null;
       }
-      q("#cg3_target").onchange=()=>{
-        filterTargets();
-        const pick=q("#cg3_pick_"+popupKind);
-        if(pick?.value)void recallPreset(popupKind,pick.value);
-      };
+      function assignAxis(i,id,p){
+        detachAxis(i);series[i].axisPreset=id;
+        if(p)Object.assign(series[i],properties(p,fieldsAxis));
+        if(!id)return;
+        const group=series.map((v,j)=>v.axisPreset===id?j:-1).filter(j=>j>=0);
+        const owner=group[0];
+        if(p)Object.assign(series[owner],properties(p,fieldsAxis));
+        group.forEach(j=>{if(j!==owner){Object.assign(series[j],properties(series[owner],fieldsAxis));series[j].share=owner;}else series[j].share=null;});
+      }
+      function applyPreset(kind,id,i,p){
+        if(kind==="layout"){if(p)layout=copy(p);layoutPreset=id;return;}
+        if(!series[i])throw Error("Series no longer exists");
+        if(kind==="yaxis"){assignAxis(i,id,p);return;}
+        if(p){
+          const src=Array.isArray(p.series)?p.series.find(v=>v.key===series[i].key)||(p.series.length===1?p.series[0]:null):p;
+          if(!src)throw Error("No matching series in this definition");
+          const props=properties(src,fieldsSeries);
+          // Keep the series label specific to the selected metric when reusing visual styling.
+          delete props.name;Object.assign(series[i],props);
+        }
+        series[i].seriesPreset=id;
+      }
+      let requestEpoch=0;
+      async function recallPreset(kind,id,i=0){
+        const token=++requestEpoch, original=series;
+        try{
+          const doc=id?await DB1.get(id):null;
+          if(token!==requestEpoch||original!==series)return;
+          if(doc&&(doc.kind!==kind||!doc.properties))throw Error("Invalid definition");
+          applyPreset(kind,id,i,doc?.properties);
+          renderSeries();renderLayout();changed();
+        }catch(e){status("Definition recall failed: "+e.message);renderRows();}
+      }
       q("#cg3_popup_close").onclick=closePopup;
       root.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>openPopup(b.dataset.edit));
-      kinds.forEach(kind=>q("#cg3_pick_"+kind).onchange=e=>void recallPreset(kind,e.target.value));
+      q("#cg3_pick_layout").onchange=e=>void recallPreset("layout",e.target.value);
       q("#cg3_preset_save").onclick=async()=>{
-        const kind=popupKind,epoch=presetEpoch,label=q("#cg3_preset_name").value.trim();
+        const kind=popupKind,epoch=presetEpoch,i=popupIndex,label=q("#cg3_preset_name").value.trim();
         if(!kind||presetBusy)return;
         const key=slug(label);
         if(!key){q("#cg3_preset_status").textContent="Enter a definition name";return;}
         const id=PRESETS+kind+"/"+key;
         let payload;
         try{payload=presetPayload(kind);}catch(e){q("#cg3_preset_status").textContent=e.message;return;}
-        const pick=q("#cg3_pick_"+kind);
-        if([...pick.options].some(o=>o.value===id)&&!confirm("Replace saved definition "+label+"?"))return;
+        if(presets[kind].some(([v])=>v===id)&&!confirm("Replace saved definition "+label+"?"))return;
+        const original=series;
         presetBusy=true;q("#cg3_preset_save").disabled=true;
         try{
           await DB1.put(id,{_id:id,kind,name:label,v:1,meta:{mtype:"chartgen3-"+kind,title:label},properties:payload,ts:Date.now()});
-          await refreshPresets(kind,id);
+          if(original===series){
+            applyPreset(kind,id,i,payload);
+            if(kind==="series")series.forEach((v,j)=>{if(j!==i&&v.seriesPreset===id){const props=properties(payload,fieldsSeries);delete props.name;Object.assign(v,props);}});
+            renderSeries();renderLayout();changed();
+          }
+          await refreshPresets(kind);
           if(epoch===presetEpoch)q("#cg3_preset_status").textContent="Saved "+label;
           EE.emit("db.tab.command",{action:"refresh"});
         }catch(e){if(epoch===presetEpoch)q("#cg3_preset_status").textContent="Save failed: "+e.message;}
         finally{presetBusy=false;q("#cg3_preset_save").disabled=false;}
       };
       kinds.forEach(k=>void refreshPresets(k));
-      EE.on("obs.live.reset",()=>{closePopup();delete q("#cg3_pick_series").dataset.loaded; kinds.forEach(k=>q("#cg3_pick_"+k).replaceChildren(new Option("Custom","")));});
-      EE.on("obs.live.metric",()=>{if(!q("#cg3_pick_series").dataset.loaded){q("#cg3_pick_series").dataset.loaded="1";kinds.forEach(k=>void refreshPresets(k));}});
+      EE.on("obs.live.reset",()=>{closePopup();requestEpoch++;loaded=false;kinds.forEach(k=>presets[k]=[]);renderRows();});
+      EE.on("obs.live.metric",()=>{if(!loaded){loaded=true;kinds.forEach(k=>void refreshPresets(k));}});
       EE.on("nx_chartgen3_design", event => {
         const items = (event && event.items) || [];
         name=items.length ? items[0].mid + "-" + String(Date.now()).slice(-4) : "";
         title=items.length && items.every(item => item.mid === items[0].mid) ? items[0].mid : "";
         savedId=""; appliedJson=null;closePopup();
-        const owners=new Map();
-        series = items.map((item,i) => {
-          const prior=owners.get(item.mid),slot=prior?.slot??owners.size;
-          if(!prior)owners.set(item.mid,{index:i,slot});
-          const side=slot%2?"right":"left";
+        layoutPreset="";
+        series=items.map((item,i)=>{
+          const side=i%2?"right":"left";
           return {mid:item.mid,key:item.key,name:item.key,color:COLORS[i%COLORS.length],
-            side,preferredSide:side,visible:true,share:prior?.index??null,autoRange:true,min:0,max:100,
-            position:side==="right"?1:0,shift:slot<2?0:(side==="right"?50:-50),
-            axisTitle:item.mid,axisColor:COLORS[(prior?.index??i)%COLORS.length],grid:slot===0};
+            side,preferredSide:side,visible:true,share:null,autoRange:true,min:0,max:100,
+            position:side==="right"?1:0,shift:i<2?0:(side==="right"?50:-50),
+            axisTitle:item.key,axisColor:COLORS[i%COLORS.length],grid:i===0,seriesPreset:"",axisPreset:""};
         });
-        kinds.forEach(k=>{q("#cg3_pick_"+k).value="";void refreshPresets(k);});
+        kinds.forEach(k=>void refreshPresets(k));
         render(); changed();
       });
       EE.on("nx_chartgen3_recall", async event => {
@@ -443,8 +470,9 @@
           s.axisColor=axis.tickfont?.color||axis.linecolor||s.color;
           s.dtick=axis.dtick??null;s.grid=axis.showgrid??i===0;s.gridColor=axis.gridcolor||"#263448";
           s.showline=axis.showline!==false;s.axisWidth=axis.linewidth??1;
+          s.seriesPreset=doc.editor?.seriesPresets?.[i]||"";s.axisPreset=doc.editor?.axisPresets?.[i]||"";
         });
-        kinds.forEach(k=>{q("#cg3_pick_"+k).value="";void refreshPresets(k);});
+        layoutPreset=doc.editor?.layoutPreset||"";kinds.forEach(k=>void refreshPresets(k));
         render();
         EE.emit("nx_chartgen3_generate",{desc:doc,ts:Date.now()});
       });
