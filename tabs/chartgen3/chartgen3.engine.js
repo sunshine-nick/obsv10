@@ -187,6 +187,27 @@
     };
   };
 
+  // L→R profiles use elapsed time from the first interval, not epoch labels.
+  function profileX(p){
+    return p.x.map(ts=>(ts-p.x[0])/3600000);
+  }
+  function profileAxis(inst){
+    let end=0;
+    for(const mid of Object.keys(inst.profiles)){
+      const p=V10.seriesData(mid);
+      if(!p?.x?.length)continue;
+      const interval=p.x.length>1?(p.x[1]-p.x[0])/3600000:0;
+      end=Math.max(end,(p.x[p.x.length-1]-p.x[0])/3600000+interval);
+    }
+    const step=end>12?4:end>4?1:end>1?.5:.25;
+    const ticks=[];for(let t=0;t<=end;t+=step)ticks.push(t);
+    if(end>0&&ticks[ticks.length-1]!==end)ticks.push(end);
+    const label=t=>{const m=Math.round(t*60);return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');};
+    const axis={...inst.layout.xaxis,type:'linear',tickmode:'array',tickvals:ticks,ticktext:ticks.map(label),autorange:!end};
+    if(end)axis.range=[0,end];else delete axis.range;
+    return axis;
+  }
+
   function buildPlot4(inst, desc) {
     if (!Array.isArray(desc.data) || !isObj(desc.layout)) return false;
     inst.data = clone(desc.data);
@@ -204,7 +225,7 @@
       const mid = String(binding.mid), key = String(binding.key);
       if(binding.timebase==='lr'){
         inst.profiles[mid]=inst.profiles[mid]||[];inst.profiles[mid].push(binding.trace);inst.mids[mid]=1;
-        const p=V10.seriesData(mid);if(p){inst.data[binding.trace].x=p.x;inst.data[binding.trace].y=p.y;}
+        const p=V10.seriesData(mid);if(p){inst.data[binding.trace].x=profileX(p);inst.data[binding.trace].y=p.y;}
         continue;
       }
       inst.map[mid] = inst.map[mid] || Object.create(null);
@@ -213,6 +234,7 @@
       inst.last[mid][key] = 0;
       inst.mids[mid] = 1;
     }
+    if(desc.kind==='lr')inst.layout.xaxis=profileAxis(inst);
     return inst.data.length > 0;
   }
 
@@ -287,8 +309,13 @@
     if(inst.profiles[mid]){
       const p=V10.seriesData(mid);if(!p)return;
       const indices=inst.profiles[mid];
-      for(const i of indices){inst.data[i].x=p.x.slice();inst.data[i].y=p.y.slice();}
-      try{Promise.resolve(Plotly.restyle(inst.div,{x:indices.map(()=>p.x),y:indices.map(()=>p.y)},indices)).catch(console.error);}catch(e){console.error(e);}
+      const x=profileX(p);
+      for(const i of indices){inst.data[i].x=x.slice();inst.data[i].y=p.y.slice();}
+      if(inst.desc.kind==='lr'){
+        const axis=profileAxis(inst);
+        if(JSON.stringify(axis)!==JSON.stringify(inst.layout.xaxis)){inst.layout.xaxis=axis;try{Plotly.relayout(inst.div,{xaxis:axis});}catch(e){console.error(e);}}
+      }
+      try{Promise.resolve(Plotly.restyle(inst.div,{x:indices.map(()=>x),y:indices.map(()=>p.y)},indices)).catch(console.error);}catch(e){console.error(e);}
     }
     if (!inst.map[mid]) return;
 
