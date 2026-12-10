@@ -256,7 +256,7 @@
           ...axes
         };
         if (layout.width != null) plotlyLayout.width=layout.width;
-        const doc=NX.ChartGen3.composeDescriptor({kind:series.some(s=>s.timebase==="lr")?"lr":"timeseries",name,title,layout:plotlyLayout,
+        const doc=NX.ChartGen3.composeDescriptor({kind:series[0]?.timebase==="history"||!series[0]?.timebase?"timeseries":series[0].timebase,name,title,layout:plotlyLayout,
           toolbar:{position:layout.rangeBar},series:plotted});
         doc.editor={preferredSides:series.map(s=>s.preferredSide||s.side),seriesPresets:series.map(s=>s.seriesPreset||""),axisPresets:series.map(s=>s.axisPreset||""),layoutPreset};
         return doc;
@@ -438,7 +438,7 @@
         layoutPreset="";
         series=items.map((item,i)=>{
           const side=i%2?"right":"left";
-          return {mid:item.mid,key:item.key,timebase:item.timebase,name:item.timebase==='lr'?item.mid:item.key,color:COLORS[i%COLORS.length],
+          return {mid:item.mid,key:item.key,timebase:item.timebase,name:item.timebase!=='history'?item.mid:item.key,color:COLORS[i%COLORS.length],
             side,preferredSide:side,visible:true,share:null,autoRange:true,min:0,max:100,
             position:side==="right"?1:0,shift:i<2?0:(side==="right"?50:-50),
             axisTitle:item.timebase==='lr'?(AL[item.mid]?.unit||item.mid):item.key,axisColor:COLORS[i%COLORS.length],grid:i===0,seriesPreset:"",axisPreset:""};
