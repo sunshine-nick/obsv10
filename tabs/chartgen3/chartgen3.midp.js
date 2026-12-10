@@ -21,20 +21,28 @@
         legend:{show:true,x:0.6,y:1.1,xanchor:"left",yanchor:"top"}
       };
       let appliedJson = null, timer = null;
+      let popupKind="", presetEpoch=0, presetBusy=false;
+      const PRESETS="/OBS/ChartGen3/";
+      const copy=v=>JSON.parse(JSON.stringify(v));
+      const kinds=["series","yaxis","layout"];
       root.innerHTML =
         '<div class="cg3-hdr"><strong>ChartGen3</strong><div>' +
         '<button class="cg3-btn" id="cg3_save">Save chart</button></div></div>' +
         '<div class="cg3-muted" id="cg3_status" role="status" style="min-height:20px;margin:4px 0"></div>' +
         '<div style="height:calc(100% - 34px);overflow:auto;padding-right:6px">' +
+        '<style>.cg3-section{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0}.cg3-section select{flex:1;min-width:100px}.cg3-edit-popup{position:absolute;z-index:20;left:195px;top:15px;width:min(560px,calc(100% - 210px));max-height:calc(100% - 30px);overflow:auto;background:#101623;color:#e6eefb;border:1px solid #48566b;border-radius:10px;padding:14px;box-shadow:0 12px 35px #0009;box-sizing:border-box}.cg3-edit-popup[hidden],.cg3-editor-body[hidden]{display:none!important}.cg3-edit-popup input,.cg3-edit-popup select{min-width:0}.cg3-preset-name{flex:1;min-width:100px}</style>' +
         '<div class="cg3-card"><h4>Chart</h4><div id="cg3_identity"></div></div>' +
-        '<div style="height:10px"></div>' +
-        '<div class="cg3-card"><h4>Series and axes</h4><div class="cg3-muted">Select metrics on the left. Each series starts with its own axis.</div><div id="cg3_series"></div></div>' +
-        '<div style="height:10px"></div><div class="cg3-card"><h4>Layout</h4><div id="cg3_layout"></div></div>' +
+        kinds.map(k=>'<div style="height:10px"></div><div class="cg3-card"><h4>'+({series:"Series",yaxis:"Y axes",layout:"Layout"}[k])+'</h4><div class="cg3-section"><select class="cg3-btn" id="cg3_pick_'+k+'" aria-label="Saved '+k+' definitions"><option value="">Custom</option></select><button class="cg3-btn" data-edit="'+k+'">Edit</button></div><div class="cg3-muted" id="cg3_summary_'+k+'"></div></div>').join("") +
         '<div style="height:10px"></div><button class="cg3-btn" id="cg3_edit_toggle">Edit descriptor (advanced)</button>' +
         '<div id="cg3_editor" style="display:none"><div style="height:10px"></div><div class="cg3-card"><h4>Saved ChartGen3 descriptor</h4>' +
-        '<div class="cg3-muted">This is the one saved descriptor. Data, layout and config are Plotly settings; bindings connect RTDB metrics to traces in data. Changing a visual control regenerates the JSON.</div>' +
+        '<div class="cg3-muted">The saved v4 descriptor remains self-contained. Editing visual controls regenerates the JSON.</div>' +
         '<textarea id="cg3_json" spellcheck="false" style="width:100%;height:220px;box-sizing:border-box;background:#0b0f17;color:#e6eefb;font:12px monospace"></textarea>' +
-        '<button class="cg3-btn" id="cg3_apply">Apply edits to preview</button></div></div></div>';
+        '<button class="cg3-btn" id="cg3_apply">Apply edits to preview</button></div></div></div>' +
+        '<div class="cg3-edit-popup" id="cg3_popup" hidden><div class="cg3-hdr"><strong id="cg3_popup_title"></strong><button class="cg3-btn" id="cg3_popup_close">Close</button></div>' +
+        '<div class="cg3-section"><label for="cg3_target">Target</label><select class="cg3-btn" id="cg3_target"></select></div>' +
+        '<div class="cg3-section"><input class="cg3-btn cg3-preset-name" id="cg3_preset_name" placeholder="Metric type — description"><button class="cg3-btn" id="cg3_preset_save">Save definition</button></div>' +
+        '<div class="cg3-muted" id="cg3_preset_status" role="status"></div>' +
+        '<div class="cg3-editor-body" id="cg3_series"></div><div class="cg3-editor-body" id="cg3_axes"></div><div class="cg3-editor-body" id="cg3_layout"></div></div>';
       const q = selector => root.querySelector(selector);
       const status = msg => { q("#cg3_status").textContent = msg; };
       let jsonDirty = false;
@@ -53,44 +61,63 @@
         label + '</span>' + control + '</label>';
       const row = (heading, controls) =>
         '<div style="overflow-x:auto;border-top:1px solid #263448;padding:8px 0">' +
-        '<div style="display:grid;grid-template-columns:90px repeat(4,minmax(0,1fr));gap:8px;align-items:end;min-width:700px">' +
+        '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:8px;align-items:end;min-width:0">' +
         '<strong style="align-self:center">' + heading + '</strong>' + controls.join("") + '</div></div>';
 
+      function axisOwner(i) {
+        while(series[i] && series[i].share!=null && series[i].share<i) i=series[i].share;
+        return i;
+      }
       function renderSeries() {
-        const host = q("#cg3_series");
-        host.innerHTML = series.map((s,i) => {
-          const p = "cg3_s" + i + "_";
-          const share = '<option value="own">Own axis</option>' +
-            series.slice(0,i).map((previous,j) => '<option value="' + j + '"' +
-              (s.share === j ? " selected" : "") + '>Share ' + esc(previous.name || previous.key) + '</option>').join("");
-          return '<div style="border-top:1px solid #263448;padding:10px 0"><strong>' +
-            esc(s.mid) + ' / ' + esc(s.key) + '</strong>' +
+        const host=q("#cg3_series"), axes=q("#cg3_axes");
+        host.innerHTML=series.map((s,i)=>{
+          const p="cg3_s"+i+"_";
+          const share='<option value="own">Own axis</option>'+series.slice(0,i).map((previous,j)=>'<option value="'+j+'"'+(s.share===j?" selected":"")+'>Share '+esc(previous.name||previous.key)+'</option>').join("");
+          return '<div data-mid="'+esc(s.mid)+'" style="border-top:1px solid #263448;padding:10px 0"><strong>'+esc(s.mid)+' / '+esc(s.key)+'</strong>'+
             row("Series",[
-              cell("Name",input(p+"name",s.name)),
-              cell("Color",input(p+"color",s.color,"color")),
-              cell("Auto range",select(p+"auto",["yes","no"],s.autoRange ? "yes":"no"))
-            ]) +
+              cell("Name",input(p+"name",s.name)),cell("Colour",input(p+"color",s.color,"color")),
+              cell("Line width",number(p+"lineWidth",s.lineWidth??2.5,0.5,0,20)),
+              cell("Line style",select(p+"dash",["solid","dot","dash","longdash","dashdot","longdashdot"],s.dash||"solid")),
+              cell("Fill",select(p+"fill",["none","tozeroy","tonexty"],s.fill||"none")),
+              cell("Fill colour",input(p+"fillColor",s.fillColor||"")),
+              cell("Opacity",number(p+"opacity",s.opacity??1,0.05,0,1)),
+              cell("Preferred side",select(p+"preferredSide",["left","right"],s.preferredSide||s.side)),
+              cell("Axis",'<select class="cg3-btn" id="'+p+'share" style="width:100%">'+share+'</select>')
+            ])+'</div>';
+        }).join("")||'<div class="cg3-muted">Select RTDB metrics to begin.</div>';
+        axes.innerHTML=series.map((s,i)=>{
+          const p="cg3_s"+i+"_";
+          return '<div data-axis="'+i+'" style="border-top:1px solid #263448;padding:10px 0"><strong>'+esc(s.mid)+' / '+esc(s.key)+'</strong>'+
+            row("Axis",[
+              cell("Title",input(p+"axisTitle",s.axisTitle??s.name)),
+              cell("Colour",input(p+"axisColor",s.axisColor||s.color,"color")),
+              cell("Show",select(p+"visible",["yes","no"],s.visible?"yes":"no")),
+              cell("Side",select(p+"side",["left","right"],s.side)),
+              cell("Auto range",select(p+"auto",["yes","no"],s.autoRange?"yes":"no"))
+            ])+
             row("Scale",[
-              cell("Show",select(p+"visible",["yes","no"],s.visible ? "yes":"no")),
-              cell("Axis",'<select class="cg3-btn" id="' + p + 'share" style="width:100%">' + share + '</select>'),
-              cell("Side",select(p+"side",["left","right"],s.side))
-            ]) +
-            (s.autoRange
-              ? '<div class="cg3-muted" style="margin:6px 0 0 90px">Range: Auto. Choose “no” above to set Min, Max, Position and Offset.</div>'
-              : row("Range",[
-                  cell("Min",number(p+"min",s.min,"any",-1000000,1000000)),
-                  cell("Max",number(p+"max",s.max,"any",-1000000,1000000)),
-                  cell("Position",number(p+"position",s.position,0.01,0,1)),
-                  cell("Offset (px)",number(p+"shift",s.shift,1,-300,300))
-                ])) + '</div>';
-        }).join("") || '<div class="cg3-muted">Select RTDB metrics to begin.</div>';
-        host.querySelectorAll("input,select").forEach(el =>
-          el.addEventListener(el.type === "text" || el.type === "number" ? "input" : "change", () => {
-            const autoChanged = el.id.endsWith("_auto");
-            sync();
-            if (autoChanged) renderSeries();
-            changed();
-          }));
+              cell("Min",number(p+"min",s.min,"any",-1e12,1e12)),
+              cell("Max",number(p+"max",s.max,"any",-1e12,1e12)),
+              cell("Tick interval (blank = auto)",number(p+"dtick",s.dtick??"","any",0,1e12)),
+              cell("Position",number(p+"position",s.position,0.01,0,1)),
+              cell("Offset (px)",number(p+"shift",s.shift,1,-300,300))
+            ])+
+            row("Style",[
+              cell("Grid",select(p+"grid",["yes","no"],(s.grid??i===0)?"yes":"no")),
+              cell("Grid colour",input(p+"gridColor",s.gridColor||"#263448","color")),
+              cell("Axis line",select(p+"showline",["yes","no"],s.showline===false?"no":"yes")),
+              cell("Line width",number(p+"axisWidth",s.axisWidth??1,1,1,10))
+            ])+'</div>';
+        }).join("")||'<div class="cg3-muted">Select RTDB metrics to begin.</div>';
+        [host,axes].forEach(el=>el.querySelectorAll("input,select").forEach(control=>
+          control.addEventListener(control.type==="text"||control.type==="number"?"input":"change",()=>{
+            const i=Number(control.id.match(/^cg3_s(\d+)_/)?.[1]);
+            if(control.id.endsWith("_side")&&Number.isInteger(i)){
+              q("#cg3_s"+i+"_position").value=control.value==="right"?1:0;
+            }
+            sync(); if(control.id.endsWith("_share"))refreshTargets();changed();
+          })));
+        refreshTargets();
       }
 
       function renderIdentity() {
@@ -155,6 +182,14 @@
         series.forEach((s,i) => {
           const p = "cg3_s" + i + "_";
           s.name = value(p+"name"); s.color = value(p+"color");
+          s.lineWidth=clamp(num(value(p+"lineWidth"),2.5),0,20);
+          s.dash=value(p+"dash");s.fill=value(p+"fill");s.fillColor=value(p+"fillColor");
+          s.opacity=clamp(num(value(p+"opacity"),1),0,1);
+          s.preferredSide=value(p+"preferredSide");
+          s.axisTitle=value(p+"axisTitle");s.axisColor=value(p+"axisColor");
+          s.dtick=num(value(p+"dtick"),null);s.grid=value(p+"grid")==="yes";
+          s.gridColor=value(p+"gridColor");s.showline=value(p+"showline")==="yes";
+          s.axisWidth=clamp(num(value(p+"axisWidth"),1),1,10);
           s.autoRange = value(p+"auto")==="yes";
           s.share = value(p+"share")==="own" ? null : Number(value(p+"share"));
           s.side = value(p+"side"); s.visible = value(p+"visible")==="yes";
@@ -175,15 +210,18 @@
           if (owner === i) {
             const axis = {side:s.side, anchor:"free", overlaying:i?"y":undefined,
               position:s.position, shift:s.shift, visible:s.visible,
-              tickfont:{color:s.color}, title:{text:s.name || s.key,font:{color:s.color}},
-              showgrid:i===0, gridcolor:"#263448", linecolor:s.color, tickcolor:s.color};
+              tickfont:{color:s.axisColor||s.color}, title:{text:s.axisTitle??(s.name||s.key),font:{color:s.axisColor||s.color}},
+              showgrid:s.grid??i===0, gridcolor:s.gridColor||"#263448", linecolor:s.axisColor||s.color, tickcolor:s.axisColor||s.color,
+              showline:s.showline!==false,linewidth:s.axisWidth??1};
+            if(s.dtick>0)axis.dtick=s.dtick;
             const lo = num(s.min,null), hi = num(s.max,null);
             if (!s.autoRange && lo != null && hi != null && hi > lo) { axis.range=[lo,hi]; axis.autorange=false; }
             else axis.autorange=true;
             axes[y==="y"?"yaxis":"yaxis"+y.slice(1)] = axis;
           }
           return {mid:s.mid,key:s.key,y,plotly:{type:"scatter",mode:"lines",name:s.name || s.key,
-            line:{color:s.color,width:2.5}}};
+            line:{color:s.color,width:s.lineWidth??2.5,dash:s.dash||"solid"},
+            fill:s.fill||"none",...(s.fillColor?{fillcolor:s.fillColor}:{}),opacity:s.opacity??1}};
         });
         const plotlyLayout = {
           paper_bgcolor:"#101623",plot_bgcolor:"#0c1220",font:{color:"#e6eefb"},
@@ -198,8 +236,10 @@
           ...axes
         };
         if (layout.width != null) plotlyLayout.width=layout.width;
-        return NX.ChartGen3.composeDescriptor({kind:"timeseries",name,title,layout:plotlyLayout,
+        const doc=NX.ChartGen3.composeDescriptor({kind:"timeseries",name,title,layout:plotlyLayout,
           toolbar:{position:layout.rangeBar},series:plotted});
+        doc.editor={preferredSides:series.map(s=>s.preferredSide||s.side)};
+        return doc;
       }
 
       function current() { return appliedJson || descriptor(); }
@@ -211,6 +251,7 @@
       function changed() {
         appliedJson = null;
         jsonDirty = false;
+        summaries();
         status("Unsaved changes — preview updates automatically");
         clearTimeout(timer);
         timer = setTimeout(() => {
@@ -221,22 +262,133 @@
         },350);
       }
       function render() {
-        renderIdentity(); renderSeries(); renderLayout();
+        renderIdentity(); renderSeries(); renderLayout(); summaries();
         q("#cg3_json").value = JSON.stringify(current(),null,2);
         jsonDirty = false;
         status(savedId ? " Saved: " + savedId : "");
       }
 
+      function summaries(){
+        q("#cg3_summary_series").textContent=series.length+" series · "+new Set(series.map(s=>s.mid)).size+" MID(s)";
+        q("#cg3_summary_yaxis").textContent=new Set(series.map((_,i)=>axisOwner(i))).size+" axes";
+        q("#cg3_summary_layout").textContent=(layout.width==null?"Auto width":layout.width+" px")+" × "+layout.height+" px · controls "+layout.rangeBar;
+      }
+      function refreshTargets(){
+        const target=q("#cg3_target"),old=target.value;
+        const values=popupKind==="series"?[...new Set(series.map(s=>s.mid))].map(mid=>[mid,mid]):
+          popupKind==="yaxis"?series.flatMap((s,i)=>axisOwner(i)===i?[[String(i),s.mid+" / "+s.key]]:[]):[];
+        target.replaceChildren(...values.map(([v,label])=>new Option(label,v)));
+        if(values.some(([v])=>v===old))target.value=old;
+        target.parentElement.hidden=popupKind==="layout";
+        filterTargets();
+      }
+      function filterTargets(){
+        const target=q("#cg3_target").value;
+        q("#cg3_series").querySelectorAll("[data-mid]").forEach(el=>el.hidden=el.dataset.mid!==target);
+        q("#cg3_axes").querySelectorAll("[data-axis]").forEach(el=>el.hidden=el.dataset.axis!==target);
+      }
+      function closePopup(){popupKind="";presetEpoch++;q("#cg3_popup").hidden=true;}
+      function openPopup(kind){
+        popupKind=kind;presetEpoch++;
+        q("#cg3_popup").hidden=false;
+        q("#cg3_popup_title").textContent={series:"Series editor",yaxis:"Y-axis editor",layout:"Layout editor"}[kind];
+        q("#cg3_series").hidden=kind!=="series";q("#cg3_axes").hidden=kind!=="yaxis";q("#cg3_layout").hidden=kind!=="layout";
+        q("#cg3_preset_status").textContent="";
+        const pick=q("#cg3_pick_"+kind);
+        q("#cg3_preset_name").value=pick.value?pick.selectedOptions[0].textContent:"";
+        refreshTargets();
+        void refreshPresets(kind);
+      }
+      const fieldsSeries=["name","color","lineWidth","dash","fill","fillColor","opacity","preferredSide"];
+      const fieldsAxis=["axisTitle","axisColor","visible","side","autoRange","min","max","dtick","position","shift","grid","gridColor","showline","axisWidth"];
+      function properties(obj,fields){return Object.fromEntries(fields.filter(k=>obj[k]!==undefined).map(k=>[k,obj[k]]));}
+      function presetPayload(kind){
+        const target=q("#cg3_target").value;
+        if(kind==="layout")return copy(layout);
+        if(kind==="series"){
+          const members=series.filter(s=>s.mid===target);
+          if(!members.length)throw Error("Select a MID first");
+          return {mid:target,series:members.map(s=>({key:s.key,...properties(s,fieldsSeries)}))};
+        }
+        if(!series[target]||target==="")throw Error("Select an axis first");
+        return properties(series[Number(target)],fieldsAxis);
+      }
+      async function refreshPresets(kind,selectedId){
+        const pick=q("#cg3_pick_"+kind),old=selectedId??pick.value;
+        try{
+          const ids=await DB1.list(PRESETS+kind+"/");
+          const rows=await Promise.all(ids.map(async id=>{try{const d=await DB1.get(id);return d.kind===kind?[id,d.name||id.split("/").pop()]:null;}catch{return null;}}));
+          pick.replaceChildren(new Option("Custom",""),...rows.filter(Boolean).map(([id,label])=>new Option(label,id)));
+          if([...pick.options].some(o=>o.value===old))pick.value=old;
+        }catch(e){if(popupKind===kind)q("#cg3_preset_status").textContent="Definition list unavailable: "+e.message;}
+      }
+      async function recallPreset(kind,id){
+        if(!id)return;
+        if(presetBusy)return;
+        openPopup(kind);
+        const epoch=presetEpoch,target=q("#cg3_target").value;
+        presetBusy=true;
+        try{
+          const doc=await DB1.get(id);
+          if(epoch!==presetEpoch||popupKind!==kind||target!==q("#cg3_target").value)return;
+          if(doc.kind!==kind||!doc.properties)throw Error("Invalid definition");
+          const p=doc.properties;
+          if(kind==="layout")layout=copy(p);
+          else if(kind==="series"){
+            let matched=0;
+            series.filter(s=>s.mid===target).forEach(s=>{const src=p.series?.find(v=>v.key===s.key);if(src){Object.assign(s,properties(src,fieldsSeries));matched++;}});
+            if(!matched)throw Error("No matching series keys in this MID");
+          }else{
+            if(target===""||!series[Number(target)])throw Error("Select an axis first");
+            Object.assign(series[Number(target)],properties(p,fieldsAxis));
+          }
+          renderSeries();renderLayout();changed();
+          q("#cg3_preset_name").value=doc.name||"";
+          q("#cg3_preset_status").textContent="Definition recalled";
+        }catch(e){q("#cg3_preset_status").textContent=e.message;}
+        finally{presetBusy=false;}
+      }
+      q("#cg3_target").onchange=()=>{
+        filterTargets();
+        const pick=q("#cg3_pick_"+popupKind);
+        if(pick?.value)void recallPreset(popupKind,pick.value);
+      };
+      q("#cg3_popup_close").onclick=closePopup;
+      root.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>openPopup(b.dataset.edit));
+      kinds.forEach(kind=>q("#cg3_pick_"+kind).onchange=e=>void recallPreset(kind,e.target.value));
+      q("#cg3_preset_save").onclick=async()=>{
+        const kind=popupKind,epoch=presetEpoch,label=q("#cg3_preset_name").value.trim();
+        if(!kind||presetBusy)return;
+        const key=slug(label);
+        if(!key){q("#cg3_preset_status").textContent="Enter a definition name";return;}
+        const id=PRESETS+kind+"/"+key;
+        let payload;
+        try{payload=presetPayload(kind);}catch(e){q("#cg3_preset_status").textContent=e.message;return;}
+        const pick=q("#cg3_pick_"+kind);
+        if([...pick.options].some(o=>o.value===id)&&!confirm("Replace saved definition "+label+"?"))return;
+        presetBusy=true;q("#cg3_preset_save").disabled=true;
+        try{
+          await DB1.put(id,{_id:id,kind,name:label,v:1,meta:{mtype:"chartgen3-"+kind,title:label},properties:payload,ts:Date.now()});
+          await refreshPresets(kind,id);
+          if(epoch===presetEpoch)q("#cg3_preset_status").textContent="Saved "+label;
+          EE.emit("db.tab.command",{action:"refresh"});
+        }catch(e){if(epoch===presetEpoch)q("#cg3_preset_status").textContent="Save failed: "+e.message;}
+        finally{presetBusy=false;q("#cg3_preset_save").disabled=false;}
+      };
+      kinds.forEach(k=>void refreshPresets(k));
+      EE.on("obs.live.reset",()=>{closePopup();delete q("#cg3_pick_series").dataset.loaded; kinds.forEach(k=>q("#cg3_pick_"+k).replaceChildren(new Option("Custom","")));});
+      EE.on("obs.live.metric",()=>{if(!q("#cg3_pick_series").dataset.loaded){q("#cg3_pick_series").dataset.loaded="1";kinds.forEach(k=>void refreshPresets(k));}});
       EE.on("nx_chartgen3_design", event => {
         const items = (event && event.items) || [];
         name=items.length ? items[0].mid + "-" + String(Date.now()).slice(-4) : "";
         title=items.length && items.every(item => item.mid === items[0].mid) ? items[0].mid : "";
-        savedId=""; appliedJson=null;
+        savedId=""; appliedJson=null;closePopup();
         series = items.map((item,i) => ({
           mid:item.mid,key:item.key,name:item.key,color:COLORS[i%COLORS.length],
           side:i%2?"right":"left",visible:true,share:null,autoRange:true,min:0,max:100,
           position:i%2?1:0,shift:i<2?0:(i%2?50:-50)
         }));
+        kinds.forEach(k=>{q("#cg3_pick_"+k).value="";void refreshPresets(k);});
         render(); changed();
       });
       EE.on("nx_chartgen3_recall", async event => {
@@ -244,7 +396,7 @@
         let doc;try{doc=await DB1.get(event.id);}catch(e){status('Recall failed: '+e.message);return;}
         if (!doc || doc.v !== 4) return;
         try { validate(doc); } catch { return; }
-        savedId=doc._id; name=doc.name || ""; title=doc.title || "";
+        closePopup();savedId=doc._id; name=doc.name || ""; title=doc.title || "";
         appliedJson=JSON.parse(JSON.stringify(doc));
         const pl=doc.layout || {};
         const pt=pl.title || {}, lg=pl.legend || {};
@@ -277,7 +429,16 @@
           s.max=Array.isArray(axis.range) ? axis.range[1] : "";
           s.position=axis.position == null ? (s.side === "right" ? 1 : 0) : axis.position;
           s.shift=axis.shift || 0;
+          const tr=bound[i].plotly;
+          s.lineWidth=tr.line?.width??2.5;s.dash=tr.line?.dash||"solid";
+          s.fill=tr.fill||"none";s.fillColor=tr.fillcolor||"";s.opacity=tr.opacity??1;
+          s.preferredSide=doc.editor?.preferredSides?.[i]||s.side;
+          s.axisTitle=typeof axis.title==="string"?axis.title:axis.title?.text??s.name;
+          s.axisColor=axis.tickfont?.color||axis.linecolor||s.color;
+          s.dtick=axis.dtick??null;s.grid=axis.showgrid??i===0;s.gridColor=axis.gridcolor||"#263448";
+          s.showline=axis.showline!==false;s.axisWidth=axis.linewidth??1;
         });
+        kinds.forEach(k=>{q("#cg3_pick_"+k).value="";void refreshPresets(k);});
         render();
         EE.emit("nx_chartgen3_generate",{desc:doc,ts:Date.now()});
       });
