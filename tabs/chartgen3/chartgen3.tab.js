@@ -33,18 +33,18 @@
         padding:10px;min-height:0;height:100%;display:flex;flex-direction:column
       }
       .cg3-hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
-      .cg3-title{font-weight:700;color:#cc5500}
+      .cg3-title,.cg3-hdr>strong,.cg3-hdr>div.cg3-muted{font-weight:700;color:#fff;font-size:1.15em}
       .cg3-btn{background:rgba(177,72,27,0.7);border:1px solid rgba(232,121,50,0.75);color:#fff2e9;border-radius:8px;padding:6px 10px;cursor:pointer}
       .cg3-btn:hover{filter:brightness(1.07)}
       .cg3-btn:disabled{opacity:.5;cursor:default}
       .cg3-list{flex:1;min-height:0;overflow:auto;padding-right:6px}
-      .cg3-midname{margin:10px 0 6px 0;padding-top:10px;border-top:1px solid #1f2a40;color:#9fb3d8;font-weight:700}
+      .cg3-midname{margin:10px 0 6px 0;padding-top:10px;border-top:1px solid #1f2a40;color:#fff;font-weight:700;font-size:1.05em}
       .cg3-row{display:flex;align-items:center;gap:8px;padding:3px 0}
       .cg3-row label{cursor:pointer}
-      .cg3-k{color:#d7e2f2}
-      .cg3-muted{color:#9fb3d8}
+      .cg3-k{color:#fff}
+      .cg3-muted{color:#fff}
       .cg3-card{border:1px solid #222a3a;border-radius:10px;padding:10px;background:#0c1220}
-      .cg3-card h4{margin:0 0 8px 0;color:#9fb3d8;font-size:13px}
+      .cg3-card h4{margin:0 0 8px 0;color:#fff;font-size:1.1em;font-weight:700}
       .cg3-pre{
         font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace;
         font-size:12px;white-space:pre;max-height:520px;overflow:auto;
