@@ -34,6 +34,10 @@ function render(){
     const axis={side,anchor:"free",position:side==="right"?1:0,shift:i<2?0:side==="right"?50:-50,
       autorange:true,visible:true,showgrid:i===0,gridcolor:"#263448",showline:true,linewidth:1,
       linecolor:color,tickcolor:color,tickfont:{color},title:{text:mid+(V10.AL[mid]?.unit?" ("+V10.AL[mid].unit+")":""),font:{color}}};
+    // Temporary unit-based quick-look defaults until named Y-axis assignments.
+    if(V10.AL[mid]?.unit==="EUR/kWh"){
+      axis.autorange=false;axis.range=[-0.25,1.5];axis.dtick=0.25;
+    }
     if(i)axis.overlaying="y";
     axes[i===0?"yaxis":"yaxis"+(i+1)]=axis;
     keysFor(mid).forEach(key=>{
