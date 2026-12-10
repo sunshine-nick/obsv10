@@ -20,8 +20,10 @@ function receive(e){
   const attrs=Object.keys(m).filter(k=>!['mid','ts','unit','short'].includes(k));
   if(!attrs.length||attrs.some(k=>['__proto__','constructor','prototype'].includes(k)))return;
   const scalar=attrs.length===1&&attrs[0]==='value';
+  if(m.form==='series'&&(!Number.isSafeInteger(m.start_ts)||!Number.isFinite(m.interval)||m.interval<=0||!Number.isSafeInteger(m.count)||m.count<=0||!Array.isArray(m.values)||m.values.length!==m.count||!m.values.every(Number.isFinite)))return;
   if(!b)b=AL[key]={kind:'bv',native_bv:true,name:key,mid:key,cid,unit:m.unit,keys:['value'],mcount:0};
   b.value=scalar?m.value:Object.fromEntries(attrs.map(k=>[k,m[k]]));
+  b.form=m.form==='series'?'series':scalar?'scalar':'record';
   if(m.short!==undefined)b.short=m.short;else delete b.short;
   if(!scalar)for(const k of attrs)if(!Object.hasOwn(b,k))Object.defineProperty(b,k,{configurable:true,get(){return b.value?.[k];}});
   b.ts=m.ts;b.last_ts=m.ts;b.mcount++;
