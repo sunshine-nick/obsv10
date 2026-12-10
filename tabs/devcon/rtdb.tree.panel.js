@@ -43,6 +43,7 @@
       .dc-rtdb-doc.semantic > details > summary { padding-right:0; }
       .dc-rtdb-doc.semantic .dc-rtdb-children.live { grid-template-columns:minmax(5ch,1fr) minmax(8ch,auto) 5ch; }
       .dc-rtdb-doc.semantic .dc-rtdb-key { overflow:hidden; text-overflow:ellipsis; }
+      .devcon .dc-rtdb-series-check { width:13px;height:13px;margin:0 6px 0 0;padding:0;vertical-align:middle;accent-color:var(--acc3); }
     </style>
   `;
   const list = host.querySelector('.dc-rtdb-scroll');
@@ -64,6 +65,49 @@
   filter.onchange=()=>{device=filter.value;redrawTree();};
   const selected=new Set();
   globalThis.OBS_CHART_SELECTION=selected;
+  function numericKeys(mid){
+    const value=OBS_LIVE_RTDB.AL[mid]?.value;
+    return value!==null&&typeof value==='object'?Object.keys(value).filter(k=>Number.isFinite(value[k])):Number.isFinite(value)?['value']:[];
+  }
+  function selectedKeys(mid){
+    const doc=OBS_LIVE_RTDB.AL[mid];
+    return doc?.view_chart_keys instanceof Set?doc.view_chart_keys:new Set();
+  }
+  function updateSelection(mid,keys){
+    const doc=OBS_LIVE_RTDB.AL[mid];if(!doc)return;
+    doc.view_chart_keys=new Set(keys);
+    if(keys.length)selected.add(mid);else selected.delete(mid);
+    const entry=documents.get(mid);
+    if(entry?.semantic)refreshChecks(entry.node);
+    IRIS_EE.emit('obs.chart.selection');
+  }
+  function refreshChecks(node){
+    const mid=node.owner.mid,keys=numericKeys(mid),chosen=selectedKeys(mid);
+    const count=keys.filter(k=>chosen.has(k)).length;
+    if(node.chartCheck){
+      node.chartCheck.checked=keys.length>0&&count===keys.length;
+      node.chartCheck.indeterminate=count>0&&count<keys.length;
+      node.chartCheck.disabled=!keys.length;
+    }
+    if(!node.branch)return;
+    for(const [key,child] of node.items){
+      if(child.branch)continue;
+      if(keys.includes(key)){
+        if(!child.chartCheck){
+          const check=document.createElement('input');check.type='checkbox';check.className='dc-rtdb-series-check';
+          check.setAttribute('aria-label','Plot '+mid+'.'+key);
+          check.onclick=e=>e.stopPropagation();
+          check.onchange=()=>{
+            const next=new Set(selectedKeys(mid));
+            if(check.checked)next.add(key);else next.delete(key);
+            updateSelection(mid,[...next]);
+          };
+          child.el.querySelector('.dc-rtdb-key').prepend(check);child.chartCheck=check;
+        }
+        child.chartCheck.checked=chosen.has(key);
+      }else if(child.chartCheck){child.chartCheck.remove();child.chartCheck=null;}
+    }
+  }
   host.querySelector('.dc-rtdb-view').onchange=e=>{view=e.target.value;redrawTree();};
   const isBranch = value => value !== null && typeof value === 'object';
   const keysOf = value => Array.isArray(value) ?
@@ -187,6 +231,7 @@
       }
       if (child.el.parentNode !== node.children) node.children.appendChild(child.el);
     }
+    if(node.owner?.semantic&&node.chartCheck)refreshChecks(node);
   }
 
   function updateDocumentLabel(node,mid) {
@@ -201,18 +246,20 @@
     if(!doc||doc.kind!==view||(view==='bv'&&device&&doc.cid!==device))return;
     if(view==='bv'){
       const row=document.createElement('div');row.className='dc-rtdb-doc semantic';
-      const check=document.createElement('input');check.type='checkbox';check.checked=selected.has(mid);
-      check.onchange=()=>{if(check.checked)selected.add(mid);else selected.delete(mid);IRIS_EE.emit('obs.chart.selection');};
+      const check=document.createElement('input');check.type='checkbox';
+      check.setAttribute('aria-label','Plot all '+mid+' series');
+      check.onchange=()=>updateSelection(mid,check.checked?numericKeys(mid):[]);
       const read=()=>OBS_LIVE_RTDB.AL[mid]?.value;
-      const owner={get unit(){return OBS_LIVE_RTDB.AL[mid]?.unit||units[mid.replace(/-\d+$/,'')]||'';},view_units:true,semantic:true};
+      const owner={get unit(){return OBS_LIVE_RTDB.AL[mid]?.unit||units[mid.replace(/-\d+$/,'')]||'';},view_units:true,semantic:true,mid};
       const node=makeNode(mid,read,owner);
+      node.chartCheck=check;
       const header=node.branch?node.el.querySelector('summary'):node.el;
       header.prepend(check);check.style.marginRight='6px';
       check.onclick=e=>e.stopPropagation();
       if(node.branch){node.children.classList.add('live');node.el.open=true;refreshOpen(node);}
       else{node.el.style.marginLeft='0';node.el.style.display='grid';node.el.style.gridTemplateColumns='auto minmax(7ch,1fr) auto 5ch';node.el.style.gap='5px';}
       row.append(node.el);list.append(row);
-      documents.set(mid,{semantic:true,node,row});list.querySelector('.dc-rtdb-empty-message')?.remove();return;
+      documents.set(mid,{semantic:true,node,row});refreshChecks(node);list.querySelector('.dc-rtdb-empty-message')?.remove();return;
     }
     if (typeof doc.view_live_only !== 'boolean') doc.view_live_only = true;
     if (typeof doc.view_units !== 'boolean') doc.view_units = true;
@@ -290,6 +337,7 @@
       if(n.branch!==isBranch(v)){node.row.remove();documents.delete(mid);addDocument(mid);return;}
       if(n.branch){setSize(n,v);if(n.el.open)refreshOpen(n);}
       else{n.text.textContent=valueText(v,n);n.unit.textContent=unitText(v,n);}
+      refreshChecks(n);
       return;
     }
     updateDocumentLabel(node,mid);
