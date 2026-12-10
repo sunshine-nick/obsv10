@@ -158,7 +158,7 @@
   }
 
   function applyView(inst){
-    if (!inst || !inst.viewMins) return;
+    if (!inst || !inst.viewMins || inst.desc.kind==='lr') return;
     const endMs = inst.endMs || Date.now();
     const r = mkRange(inst.viewMins, endMs);
     try {
@@ -182,7 +182,7 @@
       v:4, kind:desc.kind || "timeseries", name:desc.name, title:desc.title,
       data,layout:clone(desc.layout) || {},
       config:{displayModeBar:false,responsive:true},
-      bindings:(desc.series || []).map((s,trace) => ({mid:s.mid,key:s.key,trace})),
+      bindings:(desc.series || []).map((s,trace) => ({mid:s.mid,key:s.key,trace,...(s.timebase==='lr'?{timebase:'lr'}:{})})),
       toolbar:clone(desc.toolbar) || {position:"bottom"}
     };
   };
@@ -196,11 +196,17 @@
     inst.last = Object.create(null);
     inst.mids = Object.create(null);
     inst.bf = Object.create(null);
+    inst.profiles = Object.create(null);
     for (const binding of (Array.isArray(desc.bindings) ? desc.bindings : [])) {
       if (!binding || !binding.mid || !binding.key ||
           !Number.isInteger(binding.trace) || binding.trace < 0 || binding.trace >= inst.data.length)
         continue;
       const mid = String(binding.mid), key = String(binding.key);
+      if(binding.timebase==='lr'){
+        inst.profiles[mid]=inst.profiles[mid]||[];inst.profiles[mid].push(binding.trace);inst.mids[mid]=1;
+        const p=V10.seriesData(mid);if(p){inst.data[binding.trace].x=p.x;inst.data[binding.trace].y=p.y;}
+        continue;
+      }
       inst.map[mid] = inst.map[mid] || Object.create(null);
       inst.last[mid] = inst.last[mid] || Object.create(null);
       inst.map[mid][key] = binding.trace;
@@ -277,7 +283,14 @@
   }
 
   function onDrdy(inst, mid){
-    if (!inst || !inst.map[mid]) return;
+    if(!inst)return;
+    if(inst.profiles[mid]){
+      const p=V10.seriesData(mid);if(!p)return;
+      const indices=inst.profiles[mid];
+      for(const i of indices){inst.data[i].x=p.x.slice();inst.data[i].y=p.y.slice();}
+      try{Promise.resolve(Plotly.restyle(inst.div,{x:indices.map(()=>p.x),y:indices.map(()=>p.y)},indices)).catch(console.error);}catch(e){console.error(e);}
+    }
+    if (!inst.map[mid]) return;
 
     const keys = V10.keys(mid);
     if (!keys) return;
@@ -450,6 +463,8 @@
         return;
       }
       for (const mid in inst.mids) {
+        if(inst.profiles[mid])onDrdy(inst,mid);
+        if(!inst.map[mid])continue;
         inst._loading[mid]=true;
         V10.history(mid,Object.keys(inst.map[mid])).then(rows=>{if(inst.alive)onGhrdy(inst,mid,rows);},error=>log("History unavailable: "+mid,error)).finally(()=>{delete inst._loading[mid];if(inst.alive&&AL[mid])onDrdy(inst,mid);});
       }
