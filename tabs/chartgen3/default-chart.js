@@ -12,20 +12,23 @@
   }
   const mids=[...groups.keys()],keysFor=mid=>groups.get(mid);
   if(!mids.length)return null;
-  const mode=V10.timebase(mids[0]),isLR=mid=>V10.timebase(mid)!=='history';
-  if(!mids.every(mid=>V10.timebase(mid)===mode)){throw Error("Select one timeline type at a time");}
+  const mode=V10.chartMode(mids.map(mid=>V10.timebase(mid))),isLR=mid=>V10.timebase(mid)!=='history';
+  if(!mode)throw Error("Indexed and absolute-time series cannot share an X-axis");
   if(mids.length>4){throw Error("Select up to four BV metric groups");}
-  const axes={},series=[];
-  mids.forEach((mid,i)=>{
+  const axes={},series=[],groupsByUnit=new Map();
+  mids.forEach((mid,index)=>{
+    const unit=V10.AL[mid]?.unit,group=mode==='mission'&&unit?unit:mid;
+    const existing=groupsByUnit.has(group),i=existing?groupsByUnit.get(group):groupsByUnit.size;
+    groupsByUnit.set(group,i);
     const y=i===0?"y":"y"+(i+1), side=i%2?"right":"left", color=colors[series.length%colors.length];
     const axis={side,anchor:"free",position:side==="right"?1:0,shift:i<2?0:side==="right"?50:-50,
       autorange:true,visible:true,showgrid:i===0,gridcolor:"#263448",showline:true,linewidth:1,
-      linecolor:color,tickcolor:color,tickfont:{color},title:{text:mid+(V10.AL[mid]?.unit?" ("+V10.AL[mid].unit+")":""),font:{color}}};
+      linecolor:color,tickcolor:color,tickfont:{color},title:{text:mode==='mission'&&unit?unit:mid+(V10.AL[mid]?.unit?" ("+V10.AL[mid].unit+")":""),font:{color}}};
     // Temporary unit-based quick-look defaults until named Y-axis assignments.
     const defaults=V10.axisDefaults(mid);
     if(!defaults.autoRange){axis.autorange=false;axis.range=[defaults.min,defaults.max];if(defaults.dtick>0)axis.dtick=defaults.dtick;}
     if(i)axis.overlaying="y";
-    axes[i===0?"yaxis":"yaxis"+(i+1)]=axis;
+    if(!existing)axes[i===0?"yaxis":"yaxis"+(i+1)]=axis;
     keysFor(mid).forEach(key=>{
       series.push({mid,key,y,timebase:V10.timebase(mid),plotly:{type:"scatter",mode:"lines",name:key==="value"||isLR(mid)?mid:mid+"."+key,line:{color:colors[series.length%colors.length],width:2.5,dash:"solid"},fill:"none",opacity:1}});
     });
