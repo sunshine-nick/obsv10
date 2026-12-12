@@ -1,0 +1,41 @@
+// Shared Operations/FRB automatic composition. Runtime only; no descriptor persistence.
+(function(){
+ const NX=window.NX=window.NX||{};
+ const colors=["#ff7f0e","#17becf","#2ebd59","#e377c2","#bcbd22"];
+ NX.defaultChart=function(bindings){
+  const V10=NX.chartV10,engine=NX.ChartGen3;
+  const groups=new Map();
+  for(const {mid,key} of bindings){
+   if(!V10.keys(mid).includes(key))continue;
+   if(!groups.has(mid))groups.set(mid,[]);
+   if(!groups.get(mid).includes(key))groups.get(mid).push(key);
+  }
+  const mids=[...groups.keys()],keysFor=mid=>groups.get(mid);
+  if(!mids.length)return null;
+  const mode=V10.timebase(mids[0]),isLR=mid=>V10.timebase(mid)!=='history';
+  if(!mids.every(mid=>V10.timebase(mid)===mode)){throw Error("Select one timeline type at a time");}
+  if(mids.length>4){throw Error("Select up to four BV metric groups");}
+  const axes={},series=[];
+  mids.forEach((mid,i)=>{
+    const y=i===0?"y":"y"+(i+1), side=i%2?"right":"left", color=colors[series.length%colors.length];
+    const axis={side,anchor:"free",position:side==="right"?1:0,shift:i<2?0:side==="right"?50:-50,
+      autorange:true,visible:true,showgrid:i===0,gridcolor:"#263448",showline:true,linewidth:1,
+      linecolor:color,tickcolor:color,tickfont:{color},title:{text:mid+(V10.AL[mid]?.unit?" ("+V10.AL[mid].unit+")":""),font:{color}}};
+    // Temporary unit-based quick-look defaults until named Y-axis assignments.
+    const defaults=V10.axisDefaults(mid);
+    if(!defaults.autoRange){axis.autorange=false;axis.range=[defaults.min,defaults.max];if(defaults.dtick>0)axis.dtick=defaults.dtick;}
+    if(i)axis.overlaying="y";
+    axes[i===0?"yaxis":"yaxis"+(i+1)]=axis;
+    keysFor(mid).forEach(key=>{
+      series.push({mid,key,y,timebase:V10.timebase(mid),plotly:{type:"scatter",mode:"lines",name:key==="value"||isLR(mid)?mid:mid+"."+key,line:{color:colors[series.length%colors.length],width:2.5,dash:"solid"},fill:"none",opacity:1}});
+    });
+  });
+  const css=getComputedStyle(document.documentElement);
+  const layout={paper_bgcolor:"#101623",plot_bgcolor:"#0c1220",font:{color:"#ffffff",size:parseInt(css.getPropertyValue("--fs_panel"))||14},autosize:true,
+    margin:{l:mids.length>2?100:55,r:mids.length>3?100:55,t:45,b:45},
+    xaxis:{type:"date",showgrid:true,gridcolor:"#263448",ticks:"outside"},
+    showlegend:true,legend:{orientation:"h",x:0,y:1.12,xanchor:"left",yanchor:"top"},...axes};
+  return engine.composeDescriptor({kind:mode==="history"?"timeseries":mode,name:"RTDB quick look",title:"RTDB quick look",layout,toolbar:{position:"bottom"},series});
+
+ };
+})();
