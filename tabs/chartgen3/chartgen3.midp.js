@@ -438,7 +438,9 @@
         savedId=""; appliedJson=null;closePopup();
         layoutPreset="";
         series=items.map((item,i)=>{
-          const groups=[...new Set(items.map(v=>v.mid))],g=groups.indexOf(item.mid),owner=items.findIndex(v=>v.mid===item.mid);
+          const mission=items.some(v=>V10.timebase(v.mid,v.timebase)==='mission');
+          const group=v=>mission&&AL[v.mid]?.unit?AL[v.mid].unit:v.mid;
+          const groups=[...new Set(items.map(group))],g=groups.indexOf(group(item)),owner=items.findIndex(v=>group(v)===group(item));
           const side=g%2?"right":"left",timebase=V10.timebase(item.mid,item.timebase);
           return {mid:item.mid,key:item.key,timebase,name:item.key==="value"||timebase!=='history'?item.mid:item.mid+"."+item.key,color:COLORS[i%COLORS.length],
             side,preferredSide:side,visible:true,share:owner===i?null:owner,...V10.axisDefaults(item.mid),
