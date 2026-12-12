@@ -1,14 +1,23 @@
 // MID and BV coexist during V10 migration. Latest values only.
 (function(){
 'use strict';
-const AL=Object.create(null), EE=IRIS_EE;
+const AL=Object.create(null),groups=Object.create(null), EE=IRIS_EE;
 const BV=new Proxy(Object.create(null),{get(_,name){const d=AL[name];return d?.kind==='bv'?d.value:undefined;}});
-function clear(){for(const key of Object.keys(AL))delete AL[key];EE.emit('obs.live.reset');}
+function clear(){for(const key of Object.keys(AL))delete AL[key];for(const key of Object.keys(groups))delete groups[key];EE.emit('obs.live.reset');}
 function receive(e){
  if(e.kind==='state'){if(['connecting','disconnected','retrying'].includes(e.state))clear();else if(e.state==='connected')OBS_WS.send(JSON.stringify({event:'rtdb.reload'}));return;}
  const msg=e.message,m=msg?.metrics;
  if(e.kind!=='message'||msg?.event!=='metric'||!m||typeof m.mid!=='string'||!m.mid||!msg.cid||!Number.isFinite(m.ts))return;
  const cid=String(msg.cid);
+ if(m.type==='group'){
+  const valid=k=>typeof k==='string'&&k.length>0&&k!=='.'&&k!=='..'&&!k.includes('/')&&!['__proto__','constructor','prototype'].includes(k);
+  if(!valid(m.mid)||!Array.isArray(m.members)||m.members.some(k=>!valid(k)||k===m.mid||groups[k])||new Set(m.members).size!==m.members.length||Object.values(groups).some(g=>g.members.includes(m.mid)))return;
+  const old=groups[m.mid];
+  if(old&&(old.cid!==cid||m.ts<=old.last_ts))return;
+  groups[m.mid]={mid:m.mid,cid,members:m.members.slice(),last_ts:m.ts};
+  if(!old||JSON.stringify(old.members)!==JSON.stringify(m.members))EE.emit('obs.live.groups');
+  return;
+ }
  // Legacy experimental BV envelopes are not the unified metric format.
  if(msg.type==='bv')return;
  const key=m.mid;
@@ -55,6 +64,6 @@ function receive(e){
  d.ts=m.ts;d.last_ts=m.ts;d.mtype=m.type;d.mcount++;
  EE.emit('obs.live.metric',{mid:key,kind:'mid'});
 }
-globalThis.OBS_LIVE_RTDB={AL,BV};globalThis.BV=BV;
+globalThis.OBS_LIVE_RTDB={AL,BV,groups};globalThis.BV=BV;
 OBS_WS.subscribe(receive);
 })();
