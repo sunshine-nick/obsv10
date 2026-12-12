@@ -28,7 +28,19 @@
    return {name,x:points.map(p=>p.t),y:points.map(p=>p.v)};
   });
  }
- function timebase(mid){return seriesData(mid)?.kind||'history';}
- NX.chartV10={AL,EE,keys,value,seriesData,timebase,historyRows,history:async(mid,keys)=>historyRows(await client().get('/RTDB/'+mid),keys),
+ function bvType(mid){
+  const d=AL[mid],v=d?.value;
+  if(!d)return null;
+  if(['series','mission'].includes(v?.form))return v.form==='mission'||Number.isFinite(v.start_ts)?'MissionBV':'SeriesBV';
+  return v!==null&&typeof v==='object'?'RecordBV':'ScalarBV';
+ }
+ function timebase(mid,fallback){
+  const type=bvType(mid);
+  return type==='MissionBV'?'mission':type==='SeriesBV'?'series':type?'history':fallback==='lr'?'mission':fallback||'history';
+ }
+ function axisDefaults(mid){
+  return AL[mid]?.unit==='EUR/kWh'?{autoRange:false,min:-0.25,max:1.5,dtick:0.25}:{autoRange:true,min:0,max:100,dtick:null};
+ }
+ NX.chartV10={AL,EE,keys,value,seriesData,timebase,bvType,axisDefaults,historyRows,history:async(mid,keys)=>historyRows(await client().get('/RTDB/'+mid),keys),
  db:{list:prefix=>client().list(prefix),get:id=>client().get(id),put:async(id,doc)=>{await client().put(id,doc);return doc;}}};
 })();
