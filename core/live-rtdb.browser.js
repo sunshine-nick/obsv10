@@ -17,7 +17,7 @@ function receive(e){
   if(typeof m.unit!=='string'||!m.unit.trim()||['__proto__','constructor','prototype'].includes(key))return;
   let b=AL[key];
   if(b&&(b.kind!=='bv'||!b.native_bv||b.cid!==cid||b.unit!==m.unit||m.ts<=b.last_ts)){console.warn('RTDB BV collision or stale sample',key);return;}
-  const attrs=Object.keys(m).filter(k=>!['mid','ts','unit','short','reload'].includes(k));
+  const attrs=Object.keys(m).filter(k=>!['mid','ts','unit','short','reload','baseline'].includes(k));
   if(m.reload!==undefined&&typeof m.reload!=='boolean')return;
   if(!attrs.length||attrs.some(k=>['__proto__','constructor','prototype'].includes(k)))return;
   const scalar=attrs.length===1&&attrs[0]==='value';
@@ -34,6 +34,7 @@ function receive(e){
   b.form=profile?(timed?'mission':'series'):scalar?'scalar':'record';
   if(m.short!==undefined)b.short=m.short;else delete b.short;
   b.reload=m.reload===true;
+  if(m.baseline!==undefined)b.baseline=m.baseline;
   if(!scalar)for(const k of attrs)if(!Object.hasOwn(b,k))Object.defineProperty(b,k,{configurable:true,get(){return b.value?.[k];}});
   b.ts=m.ts;b.last_ts=m.ts;b.mcount++;
   EE.emit('obs.live.metric',{mid:key,kind:'bv'});
