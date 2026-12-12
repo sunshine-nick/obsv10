@@ -226,7 +226,8 @@
           let owner = s.share != null && s.share < i ? s.share : i;
           while (series[owner].share != null && series[owner].share < owner)
             owner = series[owner].share;
-          const y = owner === 0 ? "y" : "y" + (owner+1);
+          const owners=[...new Set(series.map((_,j)=>axisOwner(j)))],axisIndex=owners.indexOf(owner);
+          const y = axisIndex === 0 ? "y" : "y" + (axisIndex+1);
           if (owner === i) {
             const axis = {side:s.side, anchor:"free", overlaying:i?"y":undefined,
               position:s.position, shift:s.shift, visible:s.visible,
@@ -239,7 +240,7 @@
             else axis.autorange=true;
             axes[y==="y"?"yaxis":"yaxis"+y.slice(1)] = axis;
           }
-          return {mid:s.mid,key:s.key,timebase:s.timebase,y,plotly:{type:"scatter",mode:"lines",name:s.name || s.key,
+          return {mid:s.mid,key:s.key,timebase:V10.timebase(s.mid,s.timebase),y,plotly:{type:"scatter",mode:"lines",name:s.name || s.key,
             line:{color:s.color,width:s.lineWidth??2.5,dash:s.dash||"solid"},
             fill:s.fill||"none",...(s.fillColor?{fillcolor:s.fillColor}:{}),opacity:s.opacity??1}};
         });
@@ -296,8 +297,8 @@
       function renderRows(){
         const host=q("#cg3_rows");
         host.innerHTML=series.length?'<span class="head">Metric</span><span class="head">Series</span><span></span><span class="head">Y-axis</span><span></span>'+series.map((s,i)=>{
-          const label=s.mid+"."+s.key;
-          return '<span class="metric" title="'+esc(label)+'">'+esc(label)+'</span>'+
+          const label=V10.timebase(s.mid,s.timebase)==='history'?s.mid+'.'+s.key:s.mid;
+          return '<span class="metric" title="'+esc(label)+'">'+esc(label)+'<small style="display:block;color:var(--text);font-size:.8em">'+esc(V10.bvType(s.mid)||'Inactive BV')+'</small></span>'+
           '<select data-kind="series" data-index="'+i+'" title="Series definition: '+esc(label)+'">'+presetOptions("series",s.seriesPreset)+'</select>'+
           '<button data-kind="series" data-index="'+i+'" title="Edit series: '+esc(label)+'" aria-label="Edit series">✎</button>'+
           '<select data-kind="yaxis" data-index="'+i+'" title="Y-axis definition: '+esc(label)+'">'+presetOptions("yaxis",s.axisPreset)+'</select>'+
@@ -437,11 +438,12 @@
         savedId=""; appliedJson=null;closePopup();
         layoutPreset="";
         series=items.map((item,i)=>{
-          const side=i%2?"right":"left";
-          return {mid:item.mid,key:item.key,timebase:item.timebase,name:item.timebase!=='history'?item.mid:item.key,color:COLORS[i%COLORS.length],
-            side,preferredSide:side,visible:true,share:null,autoRange:true,min:0,max:100,
-            position:side==="right"?1:0,shift:i<2?0:(side==="right"?50:-50),
-            axisTitle:item.timebase==='lr'?(AL[item.mid]?.unit||item.mid):item.key,axisColor:COLORS[i%COLORS.length],grid:i===0,seriesPreset:"",axisPreset:""};
+          const groups=[...new Set(items.map(v=>v.mid))],g=groups.indexOf(item.mid),owner=items.findIndex(v=>v.mid===item.mid);
+          const side=g%2?"right":"left",timebase=V10.timebase(item.mid,item.timebase);
+          return {mid:item.mid,key:item.key,timebase,name:item.key==="value"||timebase!=='history'?item.mid:item.mid+"."+item.key,color:COLORS[i%COLORS.length],
+            side,preferredSide:side,visible:true,share:owner===i?null:owner,...V10.axisDefaults(item.mid),
+            position:side==="right"?1:0,shift:g<2?0:(side==="right"?50:-50),
+            axisTitle:item.mid+(AL[item.mid]?.unit?" ("+AL[item.mid].unit+")":""),axisColor:COLORS[owner%COLORS.length],grid:g===0,seriesPreset:"",axisPreset:""};
         });
         kinds.forEach(k=>void refreshPresets(k));
         render(); changed();
@@ -467,7 +469,7 @@
         };
         const bound=(doc.bindings || []).map(b => ({...b,plotly:doc.data[b.trace] || {}}));
         series = bound.map((s,i) => ({
-          mid:s.mid,key:s.key,timebase:s.timebase,name:s.plotly.name || s.key,
+          mid:s.mid,key:s.key,timebase:V10.timebase(s.mid,s.timebase),name:s.plotly.name || s.key,
           color:s.plotly.line && s.plotly.line.color || COLORS[i%COLORS.length],
           side:(pl[s.plotly.yaxis === "y" ? "yaxis" : "yaxis" + String(s.plotly.yaxis || "y").slice(1)] || {}).side || "left",
           visible:(pl[s.plotly.yaxis === "y" ? "yaxis" : "yaxis" + String(s.plotly.yaxis || "y").slice(1)] || {}).visible !== false,
