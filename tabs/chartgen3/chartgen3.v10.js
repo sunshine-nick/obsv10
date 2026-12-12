@@ -38,9 +38,14 @@
   const type=bvType(mid);
   return type==='MissionBV'?'mission':type==='SeriesBV'?'series':type?'history':fallback==='lr'?'mission':fallback||'history';
  }
+ function chartMode(modes){
+  const set=new Set(modes);
+  if(set.has('series')&&set.size>1)return null;
+  return set.has('series')?'series':set.has('mission')?'mission':'history';
+ }
  function axisDefaults(mid){
   return AL[mid]?.unit==='EUR/kWh'?{autoRange:false,min:-0.25,max:1.5,dtick:0.25}:{autoRange:true,min:0,max:100,dtick:null};
  }
- NX.chartV10={AL,EE,keys,value,seriesData,timebase,bvType,axisDefaults,historyRows,history:async(mid,keys)=>historyRows(await client().get('/RTDB/'+mid),keys),
+ NX.chartV10={AL,EE,keys,value,seriesData,timebase,bvType,chartMode,axisDefaults,historyRows,history:async(mid,keys)=>historyRows(await client().get('/RTDB/'+mid),keys),
  db:{list:prefix=>client().list(prefix),get:id=>client().get(id),put:async(id,doc)=>{await client().put(id,doc);return doc;}}};
 })();
