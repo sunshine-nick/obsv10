@@ -47,6 +47,16 @@
       .dc-rtdb-doc.semantic.profile > .dc-rtdb-series-check { margin:3px 6px 3px 4px;flex-shrink:0; }
       .dc-rtdb-doc.semantic .dc-rtdb-children.live { grid-template-columns:minmax(5ch,1fr) minmax(8ch,auto) 5ch; }
       .dc-rtdb-doc.semantic .dc-rtdb-key { overflow:hidden; text-overflow:ellipsis; }
+      .dc-rtdb-group { margin-left:0 !important; }
+      .dc-rtdb-group > .dc-rtdb-children { margin-left:5px; padding-left:3px; }
+      .dc-rtdb-group > .dc-rtdb-children > .dc-rtdb-doc.semantic > .dc-rtdb-leaf,
+      .dc-rtdb-group > .dc-rtdb-children > .dc-rtdb-doc.semantic.profile { padding-left:0; }
+      .dc-rtdb-doc.semantic.profile { display:grid; grid-template-columns:13px minmax(max-content,1fr) max-content; column-gap:6px; }
+      .dc-rtdb-doc.semantic.profile > .dc-rtdb-series-check { margin:0; }
+      .dc-rtdb-doc.semantic.profile > .dc-rtdb-key { overflow:visible; text-overflow:clip; }
+      .dc-rtdb-doc.semantic > .dc-rtdb-leaf { grid-template-columns:13px minmax(max-content,1fr) auto max-content !important; column-gap:6px !important; }
+      .dc-rtdb-doc.semantic > .dc-rtdb-leaf > input { margin:0 !important; width:13px; height:13px; align-self:center; }
+      .dc-rtdb-doc.semantic > .dc-rtdb-leaf > .dc-rtdb-unit { margin-left:0; }
       .devcon .dc-rtdb-series-check { width:13px;height:13px;margin:0 6px 0 0;padding:0;vertical-align:middle;accent-color:var(--acc3); }
     </style>
   `;
@@ -359,7 +369,7 @@
   }
   function renderGroup(group){
     if(device&&!group.members.some(visibleMember)&&group.cid!==device)return;
-    const row=document.createElement('details');row.className='dc-rtdb-doc semantic';
+    const row=document.createElement('details');row.className='dc-rtdb-doc semantic dc-rtdb-group';
     const title=document.createElement('summary'),label=document.createElement('span'),count=document.createElement('span');
     label.className='dc-rtdb-key';label.textContent=group.mid;
     count.className='dc-rtdb-empty';count.textContent=' ('+group.members.length+')';
