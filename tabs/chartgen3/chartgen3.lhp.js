@@ -84,7 +84,7 @@
         const [mid, key] = JSON.parse(value);
         return {mid, key,timebase:window.NX.chartV10.timebase(mid)};
       });
-      if(new Set(items.map(s=>s.timebase)).size>1){alert("Select one timeline type at a time for now.");return;}
+      if(!V10.chartMode(items.map(s=>s.timebase))){alert("Indexed and absolute-time series cannot share an X-axis.");return;}
       if (items.length) EE.emit("nx_chartgen3_design", {items});
     };
   }
