@@ -52,6 +52,9 @@
   `;
   const list = host.querySelector('.dc-rtdb-scroll');
   const documents = new Map();
+  const groupOpen=new Map();
+  const groupRows=new Map();
+  let copies=new Map();
   let view='bv';
   const filter=host.querySelector('.dc-rtdb-device');
   const filterLabel=host.querySelector('.dc-rtdb-filter');
@@ -87,9 +90,10 @@
     const doc=OBS_LIVE_RTDB.AL[mid];if(!doc)return;
     doc.view_chart_keys=new Set(keys);
     if(keys.length)selected.add(mid);else selected.delete(mid);
-    const entry=documents.get(mid);
-    if(entry?.series)entry.check.checked=keys.includes('series');
-    else if(entry?.semantic)refreshChecks(entry.node);
+    for(const entry of entries(mid)){
+      if(entry?.series)entry.check.checked=keys.includes('series');
+      else if(entry?.semantic)refreshChecks(entry.node);
+    }
     IRIS_EE.emit('obs.chart.selection');
   }
   function refreshChecks(node){
@@ -261,8 +265,8 @@
     entry.summary.textContent=' '+(doc.form==='mission'?'MissionBV':'SeriesBV')+' ['+v.count+'] '+doc.unit;
     entry.row.title=doc.form==='mission'?'Start: '+new Date(v.start_ts).toLocaleString()+' · interval: '+v.interval+' s':'Ordered sequence · '+v.count+' values';
   }
-  function addDocument(mid) {
-    if (documents.has(mid)) return;
+  function addDocument(mid, parent=list, registry=documents) {
+    if (registry.has(mid)) return;
     const doc = OBS_LIVE_RTDB.AL[mid];
     if(!doc||doc.kind!==view||(view==='bv'&&device&&doc.cid!==device))return;
     if(view==='bv'){
@@ -274,8 +278,8 @@
         const check=document.createElement('input');check.type='checkbox';check.className='dc-rtdb-series-check';
         check.setAttribute('aria-label','Plot '+mid+' profile');check.checked=selectedKeys(mid).has('series');
         check.onchange=()=>updateSelection(mid,check.checked?['series']:[]);
-        row.append(check,label,summary);list.append(row);
-        const entry={series:true,row,summary,check};documents.set(mid,entry);updateSeriesRow(entry,doc);
+        row.append(check,label,summary);parent.append(row);
+        const entry={series:true,row,summary,check};registry.set(mid,entry);updateSeriesRow(entry,doc);
         list.querySelector('.dc-rtdb-empty-message')?.remove();return;
       }
       const check=document.createElement('input');check.type='checkbox';
@@ -290,8 +294,8 @@
       check.onclick=e=>e.stopPropagation();
       if(node.branch){node.children.classList.add('live');node.el.open=!isProfile(mid);refreshOpen(node);}
       else{node.el.style.marginLeft='0';node.el.style.display='grid';node.el.style.gridTemplateColumns='auto minmax(7ch,1fr) auto 5ch';node.el.style.gap='5px';}
-      row.append(node.el);list.append(row);
-      documents.set(mid,{semantic:true,node,row});refreshChecks(node);list.querySelector('.dc-rtdb-empty-message')?.remove();return;
+      row.append(node.el);parent.append(row);
+      registry.set(mid,{semantic:true,node,row});refreshChecks(node);list.querySelector('.dc-rtdb-empty-message')?.remove();return;
     }
     if (typeof doc.view_live_only !== 'boolean') doc.view_live_only = true;
     if (typeof doc.view_units !== 'boolean') doc.view_units = true;
@@ -319,8 +323,8 @@
       flags.appendChild(control);
     }
     row.appendChild(flags);
-    documents.set(mid, node);
-    list.appendChild(row);
+    registry.set(mid, node);
+    parent.appendChild(row);
     list.querySelector('.dc-rtdb-empty-message')?.remove();
     node.el.open = true;
     refreshOpen(node);
@@ -343,12 +347,37 @@
       if (child.unit.textContent !== unit) child.unit.textContent = unit;
     }
   }
+  function entries(mid){
+    return [documents.get(mid),...([...copies.values()].map(m=>m.get(mid)))].filter(Boolean);
+  }
+  function visibleMember(mid){
+    const doc=OBS_LIVE_RTDB.AL[mid];
+    return doc?.kind==='bv'&&(!device||doc.cid===device);
+  }
+  function grouped(mid){
+    return view==='bv'&&Object.values(OBS_LIVE_RTDB.groups).some(g=>g.members.includes(mid));
+  }
+  function renderGroup(group){
+    if(device&&!group.members.some(visibleMember)&&group.cid!==device)return;
+    const row=document.createElement('details');row.className='dc-rtdb-doc semantic';
+    const title=document.createElement('summary'),label=document.createElement('span'),count=document.createElement('span');
+    label.className='dc-rtdb-key';label.textContent=group.mid;
+    count.className='dc-rtdb-empty';count.textContent=' ('+group.members.length+')';
+    title.append(label,count);row.append(title);
+    const children=document.createElement('div');children.className='dc-rtdb-children';row.append(children);
+    const registry=new Map();copies.set(group.mid,registry);groupRows.set(group.mid,{row,children,registry});
+    row.open=groupOpen.get(group.mid)??false;
+    row.addEventListener('toggle',()=>{groupOpen.set(group.mid,row.open);});
+    list.append(row);
+    for(const mid of group.members)if(visibleMember(mid))addDocument(mid,children,registry);
+  }
   function redrawTree() {
     updateDevices();
     list.replaceChildren();
-    documents.clear();
-    for (const mid of Object.keys(OBS_LIVE_RTDB.AL)) addDocument(mid);
-    if (!documents.size) {
+    documents.clear();groupRows.clear();copies=new Map();
+    if(view==='bv')for(const group of Object.values(OBS_LIVE_RTDB.groups))renderGroup(group);
+    for (const mid of Object.keys(OBS_LIVE_RTDB.AL))if(!grouped(mid))addDocument(mid);
+    if (!documents.size&&!groupRows.size) {
       const empty = document.createElement('div');
       empty.className = 'dc-rtdb-empty dc-rtdb-empty-message';
       empty.textContent = view==='bv'?'Waiting for BV metrics':'Waiting for MID metrics';
@@ -359,23 +388,30 @@
   redrawTree();
 
   IRIS_EE.on('obs.live.reset',()=>{selected.clear();device='';redrawTree();IRIS_EE.emit('obs.chart.selection');});
+  IRIS_EE.on('obs.live.groups',redrawTree);
   IRIS_EE.on('obs.live.metric',metric=>{
     const mid=metric.mid;
     if(metric.kind==='bv')updateDevices();
-    if(!documents.has(mid)){addDocument(mid);return;}
-    const node=documents.get(mid);
+    if(grouped(mid)){
+      for(const group of Object.values(OBS_LIVE_RTDB.groups))if(group.members.includes(mid)&&visibleMember(mid)){
+        if(!groupRows.has(group.mid)){redrawTree();return;}
+        const g=groupRows.get(group.mid);if(!g.registry.has(mid))addDocument(mid,g.children,g.registry);
+      }
+    }else if(!documents.has(mid)){addDocument(mid);return;}
     const doc=OBS_LIVE_RTDB.AL[mid];
-    if(view==='bv'&&Boolean(node.series)!==(['series','mission'].includes(doc.form))){node.row.remove();documents.delete(mid);selected.delete(mid);delete doc.view_chart_keys;addDocument(mid);IRIS_EE.emit('obs.chart.selection');return;}
-    if(node.series){updateSeriesRow(node,doc);return;}
+    for(const node of entries(mid)){
+    if(view==='bv'&&Boolean(node.series)!==(['series','mission'].includes(doc.form))){selected.delete(mid);delete doc.view_chart_keys;redrawTree();IRIS_EE.emit('obs.chart.selection');return;}
+    if(node.series){updateSeriesRow(node,doc);continue;}
     if(node.semantic){
       const n=node.node,v=n.read();
-      if(n.branch!==isBranch(v)){node.row.remove();documents.delete(mid);addDocument(mid);return;}
+      if(n.branch!==isBranch(v)){redrawTree();return;}
       if(n.branch){setSize(n,v);if(n.el.open)refreshOpen(n);}
       else{n.text.textContent=valueText(v,n);n.unit.textContent=unitText(v,n);}
       refreshChecks(n);
-      return;
+      continue;
     }
     updateDocumentLabel(node,mid);
     if(node.el.open)refreshOpen(node);
+    }
   });
 })();
