@@ -180,10 +180,10 @@
       return trace;
     });
     return {
-      v:4, kind:desc.kind || "timeseries", name:desc.name, title:desc.title,
+      v:4, kind:(()=>{const mode=V10.timebase(desc.series?.[0]?.mid,desc.series?.[0]?.timebase);return mode==="history"?"timeseries":mode;})(), name:desc.name, title:desc.title,
       data,layout:clone(desc.layout) || {},
       config:{displayModeBar:false,responsive:true},
-      bindings:(desc.series || []).map((s,trace) => ({mid:s.mid,key:s.key,trace,...(s.timebase&&s.timebase!=='history'?{timebase:s.timebase}:{})})),
+      bindings:(desc.series || []).map((s,trace) => ({mid:s.mid,key:s.key,trace,timebase:V10.timebase(s.mid,s.timebase)})),
       toolbar:clone(desc.toolbar) || {position:"bottom"}
     };
   };
@@ -229,8 +229,7 @@
     inst.profiles = Object.create(null);
     const bindings=Array.isArray(desc.bindings)?desc.bindings:[];
     const modes=new Set(bindings.map(b=>{
-      const live=V10.timebase(b.mid);
-      return live!=='history'?live:b.timebase==='lr'?'mission':b.timebase||'history';
+      return V10.timebase(b.mid,b.timebase);
     }));
     if(modes.size>1)return false;
     const mode=modes.values().next().value||'history';
