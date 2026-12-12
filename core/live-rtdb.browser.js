@@ -5,7 +5,7 @@ const AL=Object.create(null), EE=IRIS_EE;
 const BV=new Proxy(Object.create(null),{get(_,name){const d=AL[name];return d?.kind==='bv'?d.value:undefined;}});
 function clear(){for(const key of Object.keys(AL))delete AL[key];EE.emit('obs.live.reset');}
 function receive(e){
- if(e.kind==='state'){if(['connecting','disconnected','retrying'].includes(e.state))clear();return;}
+ if(e.kind==='state'){if(['connecting','disconnected','retrying'].includes(e.state))clear();else if(e.state==='connected')OBS_WS.send(JSON.stringify({event:'rtdb.reload'}));return;}
  const msg=e.message,m=msg?.metrics;
  if(e.kind!=='message'||msg?.event!=='metric'||!m||typeof m.mid!=='string'||!m.mid||!msg.cid||!Number.isFinite(m.ts))return;
  const cid=String(msg.cid);
@@ -17,7 +17,8 @@ function receive(e){
   if(typeof m.unit!=='string'||!m.unit.trim()||['__proto__','constructor','prototype'].includes(key))return;
   let b=AL[key];
   if(b&&(b.kind!=='bv'||!b.native_bv||b.cid!==cid||b.unit!==m.unit||m.ts<=b.last_ts)){console.warn('RTDB BV collision or stale sample',key);return;}
-  const attrs=Object.keys(m).filter(k=>!['mid','ts','unit','short'].includes(k));
+  const attrs=Object.keys(m).filter(k=>!['mid','ts','unit','short','reload'].includes(k));
+  if(m.reload!==undefined&&typeof m.reload!=='boolean')return;
   if(!attrs.length||attrs.some(k=>['__proto__','constructor','prototype'].includes(k)))return;
   const scalar=attrs.length===1&&attrs[0]==='value';
   const profile=m.form==='series'||m.form==='mission';
@@ -32,6 +33,7 @@ function receive(e){
   b.value=scalar?m.value:Object.fromEntries(attrs.map(k=>[k,m[k]]));
   b.form=profile?(timed?'mission':'series'):scalar?'scalar':'record';
   if(m.short!==undefined)b.short=m.short;else delete b.short;
+  b.reload=m.reload===true;
   if(!scalar)for(const k of attrs)if(!Object.hasOwn(b,k))Object.defineProperty(b,k,{configurable:true,get(){return b.value?.[k];}});
   b.ts=m.ts;b.last_ts=m.ts;b.mcount++;
   EE.emit('obs.live.metric',{mid:key,kind:'bv'});
