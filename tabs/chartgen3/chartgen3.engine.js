@@ -180,7 +180,7 @@
       return trace;
     });
     return {
-      v:4, kind:(()=>{const mode=V10.timebase(desc.series?.[0]?.mid,desc.series?.[0]?.timebase);return mode==="history"?"timeseries":mode;})(), name:desc.name, title:desc.title,
+      v:4, kind:(()=>{const mode=V10.chartMode((desc.series||[]).map(s=>V10.timebase(s.mid,s.timebase)));return mode==="history"?"timeseries":mode;})(), name:desc.name, title:desc.title,
       data,layout:clone(desc.layout) || {},
       config:{displayModeBar:false,responsive:true},
       bindings:(desc.series || []).map((s,trace) => ({mid:s.mid,key:s.key,trace,timebase:V10.timebase(s.mid,s.timebase)})),
@@ -195,7 +195,7 @@
     for(const mid of Object.keys(inst.profiles)){
       const p=V10.seriesData(mid);
       if(!p?.x?.length)continue;
-      const interval=p.x.length>1?p.x[1]-p.x[0]:Number(AL[mid]?.value?.interval||0)*1000;
+      const interval=p.interval;
       start=Math.min(start,p.x[0]);
       end=Math.max(end,p.x[p.x.length-1]+interval);
     }
@@ -231,15 +231,14 @@
     const modes=new Set(bindings.map(b=>{
       return V10.timebase(b.mid,b.timebase);
     }));
-    if(modes.size>1)return false;
-    const mode=modes.values().next().value||'history';
+    const mode=V10.chartMode(modes);if(!mode)return false;
     inst.chartKind=mode==='history'?'timeseries':mode;
     for (const binding of bindings) {
       if (!binding || !binding.mid || !binding.key ||
           !Number.isInteger(binding.trace) || binding.trace < 0 || binding.trace >= inst.data.length)
         continue;
       const mid = String(binding.mid), key = String(binding.key);
-      if(inst.chartKind!=='timeseries'){
+      if(V10.timebase(mid,binding.timebase)!=='history'){
         inst.profiles[mid]=inst.profiles[mid]||[];inst.profiles[mid].push(binding.trace);inst.mids[mid]=1;
         const p=V10.seriesData(mid);if(p){inst.data[binding.trace].x=profileX(p);inst.data[binding.trace].y=p.y;}
         continue;
@@ -323,7 +322,7 @@
   function onDrdy(inst, mid){
     if(!inst)return;
     if(inst.profiles[mid]){
-      const p=V10.seriesData(mid);if(!p)return;
+      const p=V10.seriesData(mid)||{x:[],y:[]};
       const indices=inst.profiles[mid];
       const x=profileX(p);
       for(const i of indices){inst.data[i].x=x.slice();inst.data[i].y=p.y.slice();}
