@@ -28,7 +28,7 @@
     const mids = Object.keys(AL || {}).filter(mid => V10.keys(mid).length).sort();
     let html = "";
     mids.forEach((mid, mi) => {
-      html += '<div class="cg3-midname">' + esc(AL[mid].name || mid) + '</div>';
+      html += '<div class="cg3-midname">' + esc(AL[mid].name || mid) + ' <small style="font-weight:normal;color:var(--text)">' + esc(V10.bvType(mid)) + '</small></div>';
       V10.keys(mid).forEach((key, ki) => {
         const id = "cg3_metric_" + mi + "_" + ki;
         html += '<div class="cg3-row"><input type="checkbox" id="' + id +
@@ -93,7 +93,7 @@
     init(el) {
       root = el;
       let signature="";
-      EE.on("obs.live.metric", () => {const next=JSON.stringify(Object.keys(AL).sort().map(mid=>[mid,V10.keys(mid)]));if(next!==signature){signature=next;if(mode==="metrics")render();}});
+      EE.on("obs.live.metric", () => {const next=JSON.stringify(Object.keys(AL).sort().map(mid=>[mid,V10.keys(mid),V10.bvType(mid)]));if(next!==signature){signature=next;if(mode==="metrics")render();}});
       EE.on("obs.live.reset",()=>{selected.clear();signature="";render();});
       EE.on("nx_chartgen3_saved", () => { if (mode === "saved") render(); });
       render();
