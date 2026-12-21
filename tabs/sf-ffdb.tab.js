@@ -26,22 +26,24 @@ panel.innerHTML=`<style>
 .sffdb button:disabled{opacity:.45;cursor:default}
 .sffdb .viewer{width:min(760px,100%);height:max-content}
 .sffdb .json{width:100%;height:min(58vh,540px);min-height:180px;box-sizing:border-box;background:#fff;border:1px solid var(--border);border-radius:6px;overflow:hidden}
-.sffdb .json[hidden]{display:none}
+.sffdb .json[hidden],.sffdb .plain[hidden]{display:none}
+.sffdb .plain{display:block;width:100%;height:min(58vh,540px);min-height:180px;resize:vertical;box-sizing:border-box;font:var(--fs_mono)/1.4 monospace;color:var(--text);background:var(--bg2);border:1px solid var(--border);border-radius:6px;padding:10px}
+.sffdb .actions .josh-toggle.selected{background:var(--acc);color:white}
 .sffdb .jsoneditor{border-color:var(--border)}
 .sffdb .jsoneditor-menu{background:var(--acc);border-bottom-color:var(--acc)}
 .sffdb .feedback{font-size:.9em;overflow-wrap:anywhere;white-space:pre-wrap;margin:8px 0 0}
 .sffdb .feedback:empty{display:none}
 @media(max-width:850px){.sffdb{grid-template-columns:minmax(90px,18%) minmax(110px,29%) minmax(0,1fr)}}
 </style><div class="sffdb"><nav aria-label="Semantic Fabric"></nav><div class="mid" aria-label="FFDB documents"><div class="status"></div><div class="docs"></div></div><div class="work">
-<section class="viewer" hidden aria-label="FFDB document editor"><div class="head"><h3></h3><button class="close" type="button" aria-label="Close document">×</button></div><div class="actions"><button class="new" type="button">New</button><button class="copy" type="button">Copy</button><button class="recall" type="button">Recall</button><button class="save" type="button">Save</button><button class="download" type="button">Download</button><button class="reload" type="button">Reload</button><button class="delete" type="button">Delete</button></div><div class="json" aria-label="JOSH JSON editor" hidden></div><div class="feedback" aria-live="polite"></div></section></div></div>`;
-const q=s=>panel.querySelector(s),layout=q(".sffdb"),status=q(".status"),viewer=q(".viewer"),heading=q(".viewer h3"),host=q(".json"),feedback=q(".feedback");
+<section class="viewer" hidden aria-label="FFDB document editor"><div class="head"><h3></h3><button class="close" type="button" aria-label="Close document">×</button></div><div class="actions"><button class="new" type="button">New</button><button class="copy" type="button">Copy</button><button class="recall" type="button">Recall</button><button class="save" type="button">Save</button><button class="download" type="button">Download</button><button class="reload" type="button">Reload</button><button class="delete" type="button">Delete</button><button class="josh-toggle" type="button" aria-pressed="false">JOSH</button></div><textarea class="plain" aria-label="Simple JSON editor" spellcheck="false" hidden></textarea><div class="json" aria-label="JOSH JSON editor" hidden></div><div class="feedback" aria-live="polite"></div></section></div></div>`;
+const q=s=>panel.querySelector(s),layout=q(".sffdb"),status=q(".status"),viewer=q(".viewer"),heading=q(".viewer h3"),host=q(".json"),plain=q(".plain"),feedback=q(".feedback");
 const snapshot=SF_TREE.createInventory(),supported=r=>r.primary||["HIRS","HERMES","APP","S3","JANUS","JANUS32"].includes(r.type);
 const canBrowse=r=>r.online&&!!r.target?.url&&["hermes","janus"].includes(r.target.mode);
 const sf=SF_TREE.create({host:q("nav"),actions:[{id:"ffdb",label:"Browse FFDB",when:canBrowse,handler:openNode}]});
 const docs=IRIS_TREE.create({host:q(".docs"),showRoot:true,rootLabel:"FFDB",emptyText:"No documents",rootCommand:"root",onCommand:()=>pick({id:"/",type:"root"}),onSelect:pick});
 let selected="",target=null,client=null,unsubscribe=null,docId="",pickId="/",scope="",signature="",generation=0,readGeneration=0,ready=false;
 let baseline="",loaded=false,newDoc=false,busy=false,conflict=false,pendingChange=null;
-let clipboard=null,draftFolder="/",draftTitle="New document",josh=null,hasText=false;
+let clipboard=null,draftFolder="/",draftTitle="New document",josh=null,hasText=false,switching=false;
 function rows(){
  const snap=snapshot();
  return {rootURL:snap.rootURL,rows:snap.rows.filter(supported).map(r=>({...r,
@@ -49,13 +51,40 @@ function rows(){
 }
 function targetKey(t){return t?JSON.stringify([t.cid,t.url,t.mode]):"";}
 const targetAvailable=t=>!!t&&rows().rows.some(r=>canBrowse(r)&&targetKey(r.target)===targetKey(t));
-function text(){return hasText&&josh?josh.getText():"";}
+function text(){return hasText?(josh?josh.getText():plain.value):"";}
+function releaseJosh(){
+ if(!josh)return;
+ const old=josh;josh=null;
+ try{old.destroy();}catch(_){}
+ host.replaceChildren();host.hidden=true;
+}
 function setText(value){
  hasText=!!value;
- if(!hasText){host.hidden=true;return;}
- host.hidden=false;
- if(!josh)josh=new JSONEditor(host,{mode:"tree",modes:["tree","code","text","view"],mainMenuBar:true,navigationBar:true,statusBar:true,history:true,indentation:2,onChange:sync});
- josh.setText(value);
+ if(!hasText){releaseJosh();plain.value="";host.hidden=plain.hidden=true;return;}
+ if(josh)josh.setText(value);else plain.value=value;
+ host.hidden=!josh;plain.hidden=!!josh;
+}
+async function toggleJosh(){
+ if(switching||busy||!ready||!loaded||!hasText)return;
+ if(josh){
+  try{const value=josh.getText();releaseJosh();plain.value=value;sync();}
+  catch(e){feedback.textContent=e.message||String(e);}
+  return;
+ }
+ const g=generation,r=readGeneration;switching=true;sync();
+ try{
+  await ensureJosh();
+  if(g!==generation||r!==readGeneration||!ready||!loaded||!hasText||busy)return;
+  // Read the latest text after lazy-loading, including unsaved edits.
+  const value=plain.value;let mode="tree";
+  try{JSON.parse(value);}catch(_){mode="code";}
+  host.hidden=false;
+  try{
+   josh=new JSONEditor(host,{mode,modes:["tree","form","view","code","text","preview"],mainMenuBar:true,navigationBar:true,statusBar:true,history:true,indentation:2,onChange:sync});
+   josh.setText(value);
+  }catch(e){releaseJosh();throw e;}
+ }catch(e){if(g===generation&&r===readGeneration)feedback.textContent=e.message||String(e);}
+ finally{switching=false;sync();}
 }
 function canonical(value){try{return JSON.stringify(JSON.parse(value));}catch(_){return value;}}
 const dirty=()=>{try{return hasText&&canonical(text())!==canonical(baseline);}catch(_){return hasText;}};
@@ -72,7 +101,11 @@ function sync(){
  q(".delete").disabled=!ready||busy||!loaded||newDoc;
  q(".close").disabled=busy;
  host.inert=!ready||busy||!loaded;
- host.hidden=!hasText;
+ plain.readOnly=!ready||busy||!loaded;
+ host.hidden=!hasText||!josh;plain.hidden=!hasText||!!josh;
+ const button=q(".josh-toggle");button.disabled=switching||busy||!ready||!loaded||!hasText;
+ button.classList.toggle("selected",!!josh);button.setAttribute("aria-pressed",String(!!josh));
+ button.title=josh?"Return to simple JSON editor":"Open JOSH JSON editor";
 }
 function clearDocument(){
  readGeneration++;docId="";loaded=false;newDoc=false;conflict=false;pendingChange=null;setText("");baseline="";feedback.textContent="";
@@ -134,7 +167,7 @@ async function openNode(row){
    if(e.type==="index"||e.indexChanged||!e.remote&&["put","del"].includes(e.type))draw();
    if(e.remote&&docId&&e.id===docId){pendingChange={...e,g:request};drainChange();}
   });
-  await Promise.all([c.index(true),ensureJosh()]);
+  await c.index(true);
   if(request!==generation)return;
   ready=true;status.textContent="";draw();
   if(preserveDraft&&newDoc)moveDraft("/");else clearDocument();
@@ -218,5 +251,8 @@ q(".download").onclick=()=>{
  }catch(e){feedback.textContent=e.message||String(e);}
 };
 q(".close").onclick=closeDocument;
+plain.oninput=sync;
+q(".josh-toggle").onclick=toggleJosh;
 CORE_CONNECTION.subscribe(refresh);refresh();sync();
 })();
+
