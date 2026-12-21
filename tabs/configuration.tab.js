@@ -2,12 +2,12 @@
 "use strict";
 const panel=inittab("configuration","SF: Edit CONFIG");
 panel.innerHTML=`<style>
-.cfgv10{--path1:color-mix(in srgb,var(--bg2) 88%,#d98a42 12%);--path2:color-mix(in srgb,var(--bg2) 76%,#d98a42 24%);height:100%;display:grid;grid-template-columns:minmax(120px,16%) minmax(120px,var(--sf-mid-width,16%)) minmax(0,1fr);font-size:var(--fs_panel);min-height:0}
+.cfgv10{--editor-max:420px;--nested-max:760px;--path1:color-mix(in srgb,var(--bg2) 88%,#d98a42 12%);--path2:color-mix(in srgb,var(--bg2) 76%,#d98a42 24%);height:100%;display:grid;grid-template-columns:minmax(120px,16%) minmax(120px,var(--sf-mid-width,16%)) minmax(0,1fr);font-size:var(--fs_panel);min-height:0}
 .cfgv10 nav{padding:12px 0 12px 12px;overflow:auto;min-height:0}
 .cfgv10 .features{padding:12px 0 12px 8px;overflow:auto;min-width:0;min-height:0}
 .cfgv10.active .features,.cfgv10.active .workspace{background:var(--path1)}
 .cfgv10 .workspace{position:relative;min-width:0;min-height:0;overflow:hidden}
-.cfgv10 .editor{position:absolute;left:0;top:0;width:max-content;max-width:calc(100% - 12px);max-height:calc(100% - 16px);min-width:min(270px,calc(100% - 12px));box-sizing:border-box;padding:12px 16px;overflow:auto;background:var(--path2);border-radius:0 6px 6px 0}
+.cfgv10 .editor{position:absolute;left:0;top:0;width:max-content;max-width:min(var(--editor-max),calc(100% - 12px));max-height:calc(100% - 16px);min-width:min(270px,calc(100% - 12px));box-sizing:border-box;padding:12px 16px;overflow:auto;background:var(--path2);border-radius:0 6px 6px 0}
 .cfgv10 .editor:empty{display:none}
 .cfgv10 .bridge{position:absolute;left:0;width:10px;background:var(--path2);pointer-events:none}
 .cfgv10 .bridge[hidden]{display:none}
@@ -30,7 +30,7 @@ panel.innerHTML=`<style>
 .cfgv10 .bridge{border-radius:0 5px 5px 0}
 .cfgv10 .editor .field input:not([type=checkbox]),.cfgv10 .editor .field select,.cfgv10 .editor button{border-radius:6px}
 .cfgv10{--path3:color-mix(in srgb,var(--bg2) 64%,#d98a42 36%)}
-.cfgv10 .editor .featurehead{display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:26px}
+.cfgv10 .editor .featurehead{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;min-height:26px}
 .cfgv10 .editor .featurehead h3{margin:0}
 .cfgv10 .editor .featurehead label{display:flex;align-items:center;gap:8px;font-size:.85em}
 .cfgv10 .editor.nested{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:0;background:transparent;overflow:auto;align-items:start;gap:0;min-width:0}
@@ -46,8 +46,8 @@ panel.innerHTML=`<style>
 .cfgv10 .itemdetail:empty{display:none}
 .cfgv10 .itemdetail .field{grid-template-columns:minmax(65px,1fr) minmax(70px,1fr);gap:8px}
 .cfgv10 .itemdetail h3{overflow-wrap:anywhere}
-.cfgv10 .editor.nested:not(.has-detail){grid-template-columns:minmax(200px,auto)}
-.cfgv10 .editor.nested.has-detail{width:calc(100% - 12px)}
+.cfgv10 .editor.nested:not(.has-detail){grid-template-columns:minmax(0,1fr)}
+.cfgv10 .editor.nested.has-detail{width:min(var(--nested-max),calc(100% - 12px));max-width:min(var(--nested-max),calc(100% - 12px))}
 .cfgv10 .workspace{container-type:inline-size}
 .cfgv10 .editor .field input,.cfgv10 .editor .field select{box-sizing:border-box;max-width:100%}
 .cfgv10 .editor .note{overflow-wrap:anywhere;white-space:normal}
