@@ -2,25 +2,30 @@
 // the CORE tree owns hierarchy, disclosure, selection and contextual menus.
 (function(){
 "use strict";
-function create({host,actions=[],emptyText="Connect in About"}){
+function create({host,actions=[],emptyText="No accessible nodes",includeUnavailable=false}){
  const available=row=>actions.filter(a=>row&&(!a.when||a.when(row)));
  function invoke(action,row){if(action&&available(row).includes(action))action.handler(row);}
  const style=document.getElementById("sf-tree-style");
  if(!style){
   const css=document.createElement("style");css.id="sf-tree-style";
   css.textContent=`
-.sf-tree{min-width:0;color:var(--text);font:inherit}
+.sf-tree{--branch-color:color-mix(in srgb,var(--text) 48%,var(--bg2));min-width:0;color:var(--text);font:inherit}
 .sf-tree details{margin:0;padding:0}
-.sf-tree details>details,.sf-tree details>div.sf-row{margin-left:12px;border-left:1px solid var(--border)}
-.sf-tree summary.sf-row{display:flex;align-items:center;list-style:none;cursor:pointer}
+.sf-tree details>details,.sf-tree details>div.sf-row{position:relative;margin-left:22px}
+.sf-tree details>details::before,.sf-tree details>div.sf-row::before{content:"";position:absolute;left:-14px;top:0;bottom:0;border-left:1px solid var(--branch-color);pointer-events:none}
+.sf-tree details>details::after,.sf-tree details>div.sf-row::after{content:"";position:absolute;left:-14px;top:16px;width:14px;border-top:1px solid var(--branch-color);pointer-events:none}
+.sf-tree details>details:last-child::before,.sf-tree details>div.sf-row:last-child::before{bottom:auto;height:16px}
+.sf-tree summary.sf-row{display:flex;list-style:none;cursor:pointer}
 .sf-tree summary.sf-row::-webkit-details-marker{display:none}
-.sf-tree summary.sf-row::before{content:"▸";flex:0 0 15px;text-align:center;color:var(--text2);font-size:.85em}
-.sf-tree details[open]>summary.sf-row::before{content:"▾"}
-.sf-tree .sf-row{display:flex;align-items:center;min-width:0;border-radius:8px 0 0 8px;min-height:32px;gap:3px}
-.sf-tree div.sf-row::before{content:"";flex:0 0 15px}
+.sf-tree .sf-row{display:flex;align-items:flex-start;min-width:0;border-radius:8px 0 0 8px;min-height:32px;gap:3px}
+.sf-tree .sf-disclosure{display:flex;align-items:center;justify-content:center;flex:0 0 16px;height:32px;color:var(--text);font-size:12px;line-height:1}
+.sf-tree summary>.sf-disclosure::before{content:"+";display:grid;place-items:center;width:13px;height:13px;border:1px solid var(--branch-color);border-radius:2px;background:var(--bg2)}
+.sf-tree details[open]>summary>.sf-disclosure::before{content:"−"}
+.sf-tree div.sf-row>.sf-disclosure::before{content:"";width:5px;height:5px;background:var(--branch-color);border-radius:50%}
+.sf-tree .sf-row.primary .sf-label{font-weight:600}
 .sf-tree .sf-row.selected{background:var(--path1,var(--active));color:var(--acc3);font-weight:600}
 .sf-tree .sf-row:hover:not(.selected){background:var(--hover)}
-.sf-tree .sf-row.offline{opacity:.42}
+.sf-tree .sf-row.offline .sf-label{opacity:.42}
 .sf-tree .sf-label,.sf-tree .sf-menu-trigger{border:0;background:transparent;color:inherit;font:inherit;cursor:pointer}
 .sf-tree .sf-label{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere;padding:6px 2px}
 .sf-tree .sf-label:disabled{cursor:default}
@@ -40,7 +45,8 @@ function create({host,actions=[],emptyText="Connect in About"}){
   renderRow({item,group,selected,menu}){
    const row=item.row,options=available(row);
    const element=document.createElement(group?"summary":"div");
-   element.className="sf-row"+(selected?" selected":"")+(row?.online===false?" offline":"");
+   element.className="sf-row"+(selected?" selected":"")+(row?.primary?" primary":"")+(row?.online===false?" offline":"");
+   const disclosure=document.createElement("span");disclosure.className="sf-disclosure";disclosure.setAttribute("aria-hidden","true");if(group)disclosure.title="Expand or collapse";element.append(disclosure);
    const label=document.createElement("button");label.type="button";label.className="sf-label";
    label.textContent=item.title;label.title=row?.hint||item.title;
    label.disabled=!options.length;
@@ -69,7 +75,14 @@ function create({host,actions=[],emptyText="Connect in About"}){
    }
    return "/"+parts.join("/");
   }
-  tree.render(rows.map(row=>({id:path(row),title:row.name||row.key,type:"leaf",row})),byKey.has(selected)?path(byKey.get(selected)):null);
+  // Operational views show only actionable nodes, plus any ancestors
+  // needed to retain a visible path to an actionable descendant.
+  const visible=new Set();
+  for(const row of rows){
+   if(!includeUnavailable&&!available(row).length)continue;
+   for(let current=row;current&&!visible.has(current.key);current=byKey.get(current.parentKey))visible.add(current.key);
+  }
+  tree.render(rows.filter(row=>visible.has(row.key)).map(row=>({id:path(row),title:row.name||row.key,type:"leaf",row})),visible.has(selected)?path(byKey.get(selected)):null);
  }
  return Object.freeze({render,dispose:tree.dispose,close:tree.close});
 }
@@ -118,4 +131,5 @@ function createInventory(connection=CORE_CONNECTION){
 }
 globalThis.SF_TREE=Object.freeze({create,createInventory});
 })();
+
 

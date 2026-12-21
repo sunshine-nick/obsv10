@@ -18,7 +18,7 @@ const label=name=>[...host.querySelectorAll(".sf-label")].find(b=>b.textContent=
 try{
  sf.render([rows[0]],null);sf.render(rows,null);
  assert(q("details",host).open,"primary opens when first child appears");
- assert(label("Janus1").disabled,"offline entry cannot select");
+ assert(!label("Janus1"),"offline entry hidden");
  assert(!label("Janus0").parentElement.querySelector(".sf-menu-trigger"),"single action no extra selection");
  label("Janus0").click();assert(calls.pop()==="config:j0","direct handler");
  label("Hermes1").click();assert(!q(".sf-context").hidden,"multi-action menu opens");
@@ -28,7 +28,7 @@ try{
  sf.render(rows,"j0");assert(label("Janus0").parentElement.classList.contains("selected"),"selected styled");
  const branch=label("Janus0").closest("details");branch.open=true;sf.render(rows,"d0");
  assert(label("Janus0").closest("details").open,"expansion retained");
- sf.render(rows.map(r=>({...r,online:false})),null);assert(label("Hermes1").disabled&&!label("Hermes1").parentElement.querySelector(".sf-menu-trigger"),"actions disappear offline");
+ sf.render(rows.map(r=>({...r,online:false})),null);assert(!label("Hermes1"),"unavailable tree nodes disappear");
  const ffdb=IRIS_TREE.create({host:q("#ffdb"),root:"/",onSelect:i=>calls.push(i.id)});
  ffdb.render([{id:"/CORE/ID",type:"document",title:"ID"}],null);
  ffdb.patch({upsert:[{id:"/CORE/Config",type:"document",title:"Config"}],selected:"/CORE/Config"});
@@ -43,7 +43,7 @@ window.inittab=()=>q("#cfg");
 window.CORE_CONNECTION={
  state:()=>({url:rootUrl,state:currentState}),
  rows:()=>[{cid:"j0",name:"Janus0",type:"JANUS",health:"present"}],
- servers:()=>[{cid:"h1",name:"Hermes1",type:"HERMES",url:rootUrl,mode:"hermes"}],
+ servers:()=>[{cid:"h1",name:"Hermes1",type:"HERMES",url:rootUrl,mode:"hermes"},{cid:"j0",name:"Janus0",type:"JANUS",url:"ws://janus:8102/ws",mode:"janus"}],
  expected:()=>[{cid:"j0",name:"Janus0",type:"JANUS"},{cid:"j1",name:"Janus1",type:"JANUS"}],
  subscribe:fn=>change=fn};
 window.OBS_WS={state:CORE_CONNECTION.state,subscribe(){},send:()=>true};
@@ -56,8 +56,8 @@ window.CORE_FFDB={open:()=>({get:async()=>({devices:[],servers:[]})})};
  try{
  assert(document.body.dataset.treeTests==="pass",q("#result").textContent);
  const cfg=q("#cfg"),buttons=()=>[...cfg.querySelectorAll(".sf-label")];
- assert(buttons().length===3,"config shows expected inventory");
- assert(buttons().find(b=>b.textContent==="Janus1").disabled,"config offline disabled");
+ assert(buttons().length===2,"config shows reachable inventory");
+ assert(!buttons().find(b=>b.textContent==="Janus1"),"config offline hidden");
  buttons().find(b=>b.textContent==="Hermes1").click();
  await new Promise(r=>setTimeout(r,20));
  const feature=[...cfg.querySelectorAll(".feature")].find(b=>b.textContent==="Expected List");
@@ -71,3 +71,4 @@ window.CORE_FFDB={open:()=>({get:async()=>({devices:[],servers:[]})})};
  }catch(e){q("#result").textContent=e.stack;}
 })();
 </script>
+

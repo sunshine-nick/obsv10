@@ -84,7 +84,7 @@ let draft=null,expectedDraft=null,expectedError="",chosen="",activeNode=null,sel
 const drafts=new Map();
 let selected="",signature="",inventoryRoot="",generation=0;
 const inventorySnapshot=SF_TREE.createInventory();
-const canConfigure=r=>r.online&&!(r.platform==="hermes"&&!r.primary&&!r.remote)&&!(r.remote&&!r.url);
+const canConfigure=r=>r.online&&!!r.url&&!(r.platform==="hermes"&&!r.primary&&!r.remote);
 const sfTree=SF_TREE.create({host:nav,actions:[{id:"config",label:"Edit CORE configuration",when:canConfigure,handler:r=>{if(selected!==r.key)load(r.key);}}]});
 const canonical=u=>{try{return new URL(u).href;}catch{return u||"";}};
 function model(){
@@ -261,5 +261,6 @@ OBS_WS.subscribe(e=>{
 });
 CORE_CONNECTION.subscribe(refresh);refresh();
 })();
+
 
 

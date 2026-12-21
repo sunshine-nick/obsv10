@@ -17,19 +17,22 @@ const document={head:new Element("head"),body:new Element("body"),createElement:
 const context=vm.createContext({document,innerWidth:1000,innerHeight:800});
 for(const p of ["ui/tree.browser.js","ui/sf-tree.browser.js"])vm.runInContext(fs.readFileSync(path.join(__dirname,"..",p),"utf8"),context);
 const host=new Element("nav"),calls=[];
-const rows=[{key:"primary",name:"Hermes",primary:true,online:true},{key:"j0",name:"Janus",parentKey:"primary",online:true},{key:"d0",name:"Dryad",parentKey:"j0",online:false}];
+const rows=[{key:"primary",name:"Hermes",primary:true,online:true},{key:"j0",name:"Janus",parentKey:"primary",online:true},{key:"d0",name:"Dryad",parentKey:"j0",online:false},{key:"d1",name:"Dryad1",parentKey:"j0",online:true}];
 const sf=context.SF_TREE.create({host,actions:[{id:"config",label:"Edit Config",when:r=>r.online,handler:r=>calls.push("config:"+r.key)},{id:"shell",label:"Shell",when:r=>r.primary&&r.online,handler:r=>calls.push("shell:"+r.key)}]});
 const label=t=>host.querySelectorAll(".sf-label").find(n=>n.textContent===t);
 sf.render([rows[0]],null);sf.render(rows,null);
 assert(host.querySelector("details").open,"new root branch opens");
 label("Janus").click();assert.equal(calls.pop(),"config:j0");
-assert(label("Dryad").disabled);
+assert(!label("Dryad"));assert(label("Dryad1"));assert.equal(host.querySelectorAll(".sf-disclosure").length,3);
 label("Hermes").click();const menu=document.body.querySelector(".sf-context");assert(!menu.hidden);assert.equal(menu.children.length,2);
 menu.children[1].click();assert.equal(calls.pop(),"shell:primary");assert(menu.hidden);
 const j=host.querySelectorAll("details")[1];j.open=true;sf.render(rows,"j0");
 assert(host.querySelectorAll("details")[1].open);assert(label("Janus").parentElement.classList.contains("selected"));
-sf.render(rows.map(r=>({...r,online:false})),null);assert(label("Hermes").disabled);assert(!label("Hermes").parentElement.querySelector(".sf-menu-trigger"));
+sf.render(rows.map(r=>({...r,online:false})),null);assert(!label("Hermes"));assert.equal(host.querySelectorAll(".sf-label").length,0);
+sf.render(rows.map(r=>({...r,online:r.key==="d1"})),null);
+assert(label("Hermes").disabled&&label("Janus").disabled&&label("Dryad1"),"structural ancestors preserved");
 const legacyHost=new Element("div"),legacy=context.IRIS_TREE.create({host:legacyHost,onSelect:i=>calls.push(i.id)});
 legacy.render([{id:"/CORE/ID",type:"document",title:"ID"}]);legacy.patch({upsert:[{id:"/CORE/Config",type:"document",title:"Config"}],selected:"/CORE/Config"});
 const config=legacyHost.querySelectorAll("button").find(b=>b.dataset.id==="/CORE/Config");assert(config.classList.contains("selected"));config.click();assert.equal(calls.pop(),"/CORE/Config");
 console.log("PASS: reusable tree, contextual actions, offline gating, expansion, legacy FFDB patch");
+
