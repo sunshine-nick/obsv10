@@ -1,0 +1,73 @@
+<!doctype html><meta charset="utf-8"><title>SF tree browser tests</title>
+<div id="sf"></div><div id="ffdb"></div><div id="cfg"></div><pre id="result">PENDING</pre>
+<script src="../ui/tree.browser.js"></script><script src="../ui/sf-tree.browser.js"></script>
+<script>
+const assert=(ok,message)=>{if(!ok)throw Error(message);};
+const q=(s,host=document)=>host.querySelector(s);
+const calls=[];
+const rows=[{key:"primary",name:"Hermes1",primary:true,online:true},
+ {key:"j0",parentKey:"primary",name:"Janus0",online:true},
+ {key:"j1",parentKey:"primary",name:"Janus1",online:false},
+ {key:"d0",parentKey:"j0",name:"Dryad0",online:true}];
+const host=q("#sf");
+const sf=SF_TREE.create({host,actions:[
+ {id:"config",label:"Edit CONFIG",when:r=>r.online,handler:r=>calls.push("config:"+r.key)},
+ {id:"shell",label:"Linux shell",when:r=>r.online&&r.primary,handler:r=>calls.push("shell:"+r.key)}
+]});
+const label=name=>[...host.querySelectorAll(".sf-label")].find(b=>b.textContent===name);
+try{
+ sf.render([rows[0]],null);sf.render(rows,null);
+ assert(q("details",host).open,"primary opens when first child appears");
+ assert(label("Janus1").disabled,"offline entry cannot select");
+ assert(!label("Janus0").parentElement.querySelector(".sf-menu-trigger"),"single action no extra selection");
+ label("Janus0").click();assert(calls.pop()==="config:j0","direct handler");
+ label("Hermes1").click();assert(!q(".sf-context").hidden,"multi-action menu opens");
+ assert(q(".sf-context").children.length===2,"menu only supported actions");
+ [...q(".sf-context").children].find(b=>b.textContent==="Linux shell").click();
+ assert(calls.pop()==="shell:primary","correct contextual handler");
+ sf.render(rows,"j0");assert(label("Janus0").parentElement.classList.contains("selected"),"selected styled");
+ const branch=label("Janus0").closest("details");branch.open=true;sf.render(rows,"d0");
+ assert(label("Janus0").closest("details").open,"expansion retained");
+ sf.render(rows.map(r=>({...r,online:false})),null);assert(label("Hermes1").disabled&&!label("Hermes1").parentElement.querySelector(".sf-menu-trigger"),"actions disappear offline");
+ const ffdb=IRIS_TREE.create({host:q("#ffdb"),root:"/",onSelect:i=>calls.push(i.id)});
+ ffdb.render([{id:"/CORE/ID",type:"document",title:"ID"}],null);
+ ffdb.patch({upsert:[{id:"/CORE/Config",type:"document",title:"Config"}],selected:"/CORE/Config"});
+ assert(q('button[data-id="/CORE/Config"]').classList.contains("selected"),"legacy patch works");
+ q('button[data-id="/CORE/Config"]').click();assert(calls.pop()==="/CORE/Config","legacy handler works");
+ document.body.dataset.treeTests="pass";
+}catch(e){q("#result").textContent=e.stack;document.body.dataset.treeTests="fail";}
+</script>
+<script>
+let change,rootUrl="ws://hermes1:8081/",currentState="connected";
+window.inittab=()=>q("#cfg");
+window.CORE_CONNECTION={
+ state:()=>({url:rootUrl,state:currentState}),
+ rows:()=>[{cid:"j0",name:"Janus0",type:"JANUS",health:"present"}],
+ servers:()=>[{cid:"h1",name:"Hermes1",type:"HERMES",url:rootUrl,mode:"hermes"}],
+ expected:()=>[{cid:"j0",name:"Janus0",type:"JANUS"},{cid:"j1",name:"Janus1",type:"JANUS"}],
+ subscribe:fn=>change=fn};
+window.OBS_WS={state:CORE_CONNECTION.state,subscribe(){},send:()=>true};
+window.CORE_CONFIG_REFERENCE={get:()=>({identity:{name:"Hermes1"},features:{startup:true,live_list:true},config:{live_list:{expected_document:"/CORE/LL/expected"}}})};
+window.CORE_FFDB={open:()=>({get:async()=>({devices:[],servers:[]})})};
+</script>
+<script src="../tabs/configuration.tab.js"></script>
+<script>
+(async()=>{
+ try{
+ assert(document.body.dataset.treeTests==="pass",q("#result").textContent);
+ const cfg=q("#cfg"),buttons=()=>[...cfg.querySelectorAll(".sf-label")];
+ assert(buttons().length===3,"config shows expected inventory");
+ assert(buttons().find(b=>b.textContent==="Janus1").disabled,"config offline disabled");
+ buttons().find(b=>b.textContent==="Hermes1").click();
+ await new Promise(r=>setTimeout(r,20));
+ const feature=[...cfg.querySelectorAll(".feature")].find(b=>b.textContent==="live_list");
+ assert(feature,"config feature list populated");
+ feature.click();
+ assert(q(".editor h3",cfg).textContent==="live_list","existing RHP editor receives selected feature");
+ assert(q(".editor button",cfg),"existing expected-list editor retained");
+ rootUrl="ws://hermes2:8081/";change();
+ assert(!q(".feature",cfg)&&!q(".editor h3",cfg),"root change clears stale selection");
+ q("#result").textContent="PASS";
+ }catch(e){q("#result").textContent=e.stack;}
+})();
+</script>

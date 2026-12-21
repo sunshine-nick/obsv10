@@ -1,13 +1,9 @@
 (function(){
 "use strict";
-const panel=inittab("configuration","Configuration");
+const panel=inittab("configuration","SF: Edit CONFIG");
 panel.innerHTML=`<style>
-.cfgv10{--path1:color-mix(in srgb,var(--bg2) 88%,#d98a42 12%);--path2:color-mix(in srgb,var(--bg2) 76%,#d98a42 24%);height:100%;display:grid;grid-template-columns:minmax(120px,16%) minmax(120px,16%) minmax(0,1fr);font-size:var(--fs_panel);min-height:0}
+.cfgv10{--path1:color-mix(in srgb,var(--bg2) 88%,#d98a42 12%);--path2:color-mix(in srgb,var(--bg2) 76%,#d98a42 24%);height:100%;display:grid;grid-template-columns:minmax(120px,16%) minmax(120px,var(--sf-mid-width,16%)) minmax(0,1fr);font-size:var(--fs_panel);min-height:0}
 .cfgv10 nav{padding:12px 0 12px 12px;overflow:auto;min-height:0}
-.cfgv10 .node{margin-bottom:8px}.cfgv10 .name{padding:4px 0}
-.cfgv10 .page{display:block;width:100%;text-align:left;padding:5px 0 5px 20px;font:inherit;color:inherit;background:transparent;border:0;cursor:pointer}
-.cfgv10 .offline{opacity:.42}.cfgv10 .page:disabled{cursor:default}
-.cfgv10 .page.selected{background:var(--path1);border-radius:5px 0 0 5px;color:var(--text)}
 .cfgv10 .features{padding:12px 0 12px 8px;overflow:auto;min-width:0;min-height:0}
 .cfgv10.active .features,.cfgv10.active .workspace{background:var(--path1)}
 .cfgv10 .workspace{position:relative;min-width:0;min-height:0;overflow:hidden}
@@ -27,7 +23,7 @@ panel.innerHTML=`<style>
 .cfgv10 .editor .section{display:flex;justify-content:space-between;align-items:center;margin-top:16px}
 .cfgv10 .editor .section h4{margin:0}
 .cfgv10 .editor .note{font-size:.85em;color:var(--text2)}
-.cfgv10 .page.selected,.cfgv10 .feature.selected{color:var(--acc3);font-weight:600;border-radius:8px 0 0 8px}
+.cfgv10 .feature.selected{color:var(--acc3);font-weight:600;border-radius:8px 0 0 8px}
 .cfgv10.active .features{border-radius:8px 0 0 8px}
 .cfgv10.active .workspace{border-radius:0 10px 10px 0}
 .cfgv10 .editor{border-radius:10px}
@@ -66,7 +62,7 @@ panel.innerHTML=`<style>
  .cfgv10{grid-template-columns:minmax(90px,15%) minmax(100px,18%) minmax(0,1fr)}
 }
 .cfgv10 .editor.nested .master .field{grid-template-columns:1fr}
-</style><div class="cfgv10"><nav aria-label="Devices"></nav><div class="features" aria-label="Features"></div><div class="workspace"><div class="bridge" hidden></div><div class="editor" aria-label="Feature editor"></div></div></div>`;
+</style><div class="cfgv10"><nav aria-label="Semantic Fabric"></nav><div class="features" aria-label="Features"></div><div class="workspace"><div class="bridge" hidden></div><div class="editor" aria-label="Feature editor"></div></div></div>`;
 const nav=panel.querySelector("nav"),featurePane=panel.querySelector(".features"),out=panel.querySelector(".editor");
 const layout=panel.querySelector(".cfgv10"),workspace=panel.querySelector(".workspace"),bridge=panel.querySelector(".bridge");
 function positionEditor(){
@@ -87,6 +83,8 @@ featurePane.addEventListener("scroll",positionEditor,{passive:true});
 let draft=null,expectedDraft=null,expectedError="",chosen="",activeNode=null,selectedItem=null;
 const drafts=new Map();
 let selected="",signature="",inventory=[],inventoryRoot="",generation=0;
+const canConfigure=r=>r.online&&!(r.platform==="hermes"&&!r.primary&&!r.remote)&&!(r.remote&&!r.url);
+const sfTree=SF_TREE.create({host:nav,actions:[{id:"config",label:"Edit CORE configuration",when:canConfigure,handler:r=>{if(selected!==r.key)load(r.key);}}]});
 const canonical=u=>{try{return new URL(u).href;}catch{return u||"";}};
 const type=r=>String(r.type||"").toUpperCase();
 const supported=r=>["HIRS","HERMES","S3","JANUS","JANUS32","APP"].includes(type(r));
@@ -95,7 +93,7 @@ const match=(e,r)=>!!(e.cid&&r.cid===e.cid||e.id&&(r.id===e.id||r.via===e.id)||e
 function model(){
  const state=CORE_CONNECTION.state(),rootURL=canonical(state.url),connected=state.state==="connected";
  const live=CORE_CONNECTION.rows(),accessible=CORE_CONNECTION.servers(),expected=CORE_CONNECTION.expected();
- if(rootURL!==inventoryRoot){inventory=[];inventoryRoot=rootURL;}
+ if(rootURL!==inventoryRoot){inventory=[];inventoryRoot=rootURL;signature="";drafts.clear();selected="";chosen="";selectedItem=null;activeNode=null;generation++;featurePane.replaceChildren();out.replaceChildren();bridge.hidden=true;}
  if(connected&&(expected.length||live.length))inventory=expected;
  const root=accessible.find(r=>canonical(r.url)===rootURL);
  const result=[];
@@ -112,19 +110,17 @@ function model(){
   const key="live:"+(r.cid||r.id||r.name);
   if(!result.some(e=>e.key===key))result.push({key,name:r.name||r.id||r.cid,online:connected,platform:platform(r),primary:false});
  }
+ // The current inventory is the visible entry-server scope. It does not
+ // carry a recursive per-parent EL yet; do not invent deeper ancestry.
+ for(const node of result)if(!node.primary)node.parentKey="primary";
+ for(const node of result)if(!canConfigure(node))node.hint=node.online?"CORE configuration endpoint not exposed":"Offline";
  return result;
 }
 function refresh(){
  const list=model(),next=JSON.stringify(list);
  if(next===signature)return;signature=next;
- if(selected&&!list.some(r=>r.key===selected&&r.online)){selected="";generation++;featurePane.replaceChildren();out.replaceChildren();}
- layout.classList.toggle("active",!!selected);nav.replaceChildren();
- for(const r of list){
-  const node=document.createElement("div");node.className="node"+(r.online?"":" offline");
-  const name=document.createElement("div");name.className="name";name.textContent=r.name;
-  const page=document.createElement("button");page.type="button";page.className="page"+(r.key===selected?" selected":"");page.textContent="CORE";page.disabled=!r.online||r.platform==="hermes"&&!r.primary&&!r.remote||r.remote&&!r.url;
-  page.onclick=()=>{if(selected===r.key){selected="";chosen="";selectedItem=null;generation++;featurePane.replaceChildren();out.replaceChildren();bridge.hidden=true;signature="";refresh();}else load(r.key);};node.append(name,page);nav.append(node);
- }
+ if(selected&&!list.some(r=>r.key===selected&&canConfigure(r))){selected="";chosen="";selectedItem=null;activeNode=null;generation++;featurePane.replaceChildren();out.replaceChildren();bridge.hidden=true;}
+ layout.classList.toggle("active",!!selected);sfTree.render(list,selected);
 }
 let referenceJob;
 function reference(){
@@ -228,7 +224,7 @@ function editor(){
  positionEditor();
 }
 async function load(key){
- const r=model().find(r=>r.key===key);if(!r?.online||r.platform==="hermes"&&!r.primary&&!r.remote||r.remote&&!r.url)return;
+ const r=model().find(r=>r.key===key);if(!r||!canConfigure(r))return;
  selected=key;signature="";refresh();const request=++generation;featurePane.replaceChildren();out.replaceChildren();chosen="";selectedItem=null;activeNode=r;draft=null;expectedDraft=null;expectedError="";
  try{
   const definitions=await reference();if(request!==generation)return;
@@ -239,7 +235,7 @@ async function load(key){
     draft=r.remote?null:raw;
     const t=CORE_CONNECTION.servers().find(t=>canonical(t.url)===canonical(r.remote?r.url:OBS_WS.state().url));
     if(t)try{
-     const c=CORE_FFDB.open(t.url,t.mode,OBS_WS);if(r.remote){const [identity,startup]=await Promise.all([c.get("/CORE/ID"),c.get("/CORE/Config/startup")]);if(!startup?.features||!startup?.config)throw Error("Invalid CORE startup document");draft={identity,features:startup.features,config:startup.config};}const data=await c.get(ID);
+     const c=CORE_FFDB.open(t.url,t.mode,OBS_WS);if(r.remote){const [identity,startup]=await Promise.all([c.get("/CORE/ID"),c.get("/CORE/Config/startup")]);if(request!==generation)return;if(!startup?.features||!startup?.config)throw Error("Invalid CORE startup document");draft={identity,features:startup.features,config:startup.config};}const data=await c.get(ID);
      if(request!==generation)return;
      if(!Array.isArray(data.devices)||data.servers!==undefined&&!Array.isArray(data.servers))throw Error("Invalid Expected List");
      expectedDraft={...data,servers:(data.servers||[]).map(e=>({...e,direction:e.direction||"outbound"})),devices:data.devices.map(d=>({...d,name:d.name||d.id||d.cid}))};
@@ -282,3 +278,4 @@ OBS_WS.subscribe(e=>{
 });
 CORE_CONNECTION.subscribe(refresh);refresh();
 })();
+

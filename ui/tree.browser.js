@@ -1,10 +1,11 @@
 // Reusable browser CORE tree. No FFDB, application paths, record types, or menus embedded.
 (function(){
 'use strict';
-function create({host,root='/',rootLabel='Root',onSelect=()=>{},onCommand=()=>{},emptyText='No records',showRoot=true,rootCommand=null,expansionControl=false}={}){
+function create({host,root='/',rootLabel='Root',onSelect=()=>{},onCommand=()=>{},emptyText='No records',showRoot=true,rootCommand=null,expansionControl=false,renderRow=null,expandInitially=()=>false,menuClass=''}={}){
  if(!host)throw Error('CORE tree host required');
  const state={items:[],selected:null,expanded:new Set(),commands:[],root};
  const nodes=new Map();
+ const seen=new Set();
  let single=false;
  function closeSiblings(node){
   if(!single||!node.parentElement)return;
@@ -42,7 +43,7 @@ function create({host,root='/',rootLabel='Root',onSelect=()=>{},onCommand=()=>{}
   update();return button;
  }
  const context=document.createElement('div');
- context.className='core-tree-menu';
+ context.className='core-tree-menu'+(menuClass?' '+menuClass:'');
  context.hidden=true;context.setAttribute('role','menu');
  document.body.append(context);
  let contextItem=null,disposed=false;
@@ -81,6 +82,7 @@ function create({host,root='/',rootLabel='Root',onSelect=()=>{},onCommand=()=>{}
   host.querySelectorAll('details[data-id]').forEach(d=>{
    if(d.open)state.expanded.add(d.dataset.id);else state.expanded.delete(d.dataset.id);
   });
+  if(renderRow)close();
   state.items=items;state.selected=selected;
   nodes.clear();host.replaceChildren();
   if(showRoot){
@@ -113,24 +115,28 @@ function create({host,root='/',rootLabel='Root',onSelect=()=>{},onCommand=()=>{}
     const details=document.createElement('details');
     details.dataset.id=id;details.dataset.level=String(depth);
     nodes.set(id,details);
-    details.open=state.expanded.has(id);
-    const summary=document.createElement('summary');
+    details.open=state.expanded.has(id)||(!seen.has(id)&&expandInitially(item));
+    const summary=renderRow?renderRow({item,group:true,selected:item.id===state.selected,select:()=>onSelect(item),menu:e=>openMenu(e,item)}):document.createElement('summary');
+    if(!renderRow){
     summary.textContent='▤ '+(item.title||name);
     summary.classList.toggle('selected',item.id===state.selected);
     summary.title=id;
     summary.onclick=()=>onSelect(state.items.find(x=>x.id===id)||item);
     summary.oncontextmenu=e=>openMenu(e,state.items.find(x=>x.id===id)||item);
+    }
+    seen.add(id);
     details.append(summary);
     for(const [part,child] of [...node.children].sort((a,b)=>a[0].localeCompare(b[0])))
      details.append(nodeContent(child,part,id+'/'+part,depth+1));
     return details;
    }
-   const button=document.createElement('button');
-   button.type='button';button.textContent=item.title||name;
+   const button=renderRow?renderRow({item,group:false,selected:item.id===state.selected,select:()=>onSelect(item),menu:e=>openMenu(e,item)}):document.createElement('button');
+   if(!renderRow){button.type='button';button.textContent=item.title||name;
    button.dataset.id=id;nodes.set(id,button);
    button.title=id;button.classList.toggle('selected',item.id===state.selected);
    button.onclick=()=>onSelect(state.items.find(x=>x.id===id)||item);
-   button.oncontextmenu=e=>openMenu(e,state.items.find(x=>x.id===id)||item);
+   button.oncontextmenu=e=>openMenu(e,state.items.find(x=>x.id===id)||item);}
+   button.dataset.id=id;nodes.set(id,button);
    return button;
   }
   for(const [name,node] of [...rootNode.children].sort((a,b)=>a[0].localeCompare(b[0])))
@@ -144,6 +150,11 @@ function create({host,root='/',rootLabel='Root',onSelect=()=>{},onCommand=()=>{}
  // constructed only at startup or explicit reload.
  function patch({upsert=[],remove=[],selected=state.selected}={}){
   if(disposed)return;
+  if(renderRow){
+   const next=new Map(state.items.filter(item=>!remove.some(id=>item.id===id||item.id.startsWith(id+'/'))).map(item=>[item.id,item]));
+   for(const item of upsert)next.set(item.id,item);
+   render([...next.values()],selected);return;
+  }
   for(const id of remove){
    const node=nodes.get(id);
    if(node)node.remove();
@@ -230,7 +241,7 @@ function create({host,root='/',rootLabel='Root',onSelect=()=>{},onCommand=()=>{}
  document.addEventListener('pointerdown',onOutside);
  document.addEventListener('keydown',onEscape);
  function dispose(){if(disposed)return;disposed=true;host.removeEventListener('toggle',onToggle,true);host.removeEventListener('contextmenu',onRootMenu);document.removeEventListener('pointerdown',onOutside);document.removeEventListener('keydown',onEscape);context.remove();}
- function markLoaded(id,loaded){const node=nodes.get(id);if(!node)return;const el=node.tagName==='DETAILS'?node.querySelector('summary'):node;const item=state.items.find(x=>x.id===id);if(!item)return;el.classList.toggle('loaded',loaded);el.textContent=(node.tagName==='DETAILS'?'▤ ':'')+(item.title||id)+(loaded?' *':'');}
+ function markLoaded(id,loaded){if(renderRow)return;const node=nodes.get(id);if(!node)return;const el=node.tagName==='DETAILS'?node.querySelector('summary'):node;const item=state.items.find(x=>x.id===id);if(!item)return;el.classList.toggle('loaded',loaded);el.textContent=(node.tagName==='DETAILS'?'▤ ':'')+(item.title||id)+(loaded?' *':'');}
  return Object.freeze({render,patch,markLoaded,setCommands:commands,close,dispose,selected:()=>state.selected,expanded:()=>new Set(state.expanded)});
 }
 globalThis.IRIS_TREE=Object.freeze({create});

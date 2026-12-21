@@ -45,6 +45,7 @@
   updateStatus.title="Document updates received this OBS session | "+latest;
  });
  await require("./ui/tree.browser.js");
+ await require("./ui/sf-tree.browser.js");
  await require("./tabs/configuration.tab.js");
  await require("./tabs/db.tab.js");
  await require("./tabs/devcon/chart.panel.js");
@@ -52,3 +53,4 @@
  await require("./tabs/chartgen3/chartgen3.tab.js");
  await require("./tabs/frb/frb.v10.js");
 }catch(e){document.getElementById("tabcontent").textContent=String(e);console.error(e);}})();
+
