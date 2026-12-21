@@ -82,39 +82,21 @@ const resize=new ResizeObserver(positionEditor);resize.observe(workspace);resize
 featurePane.addEventListener("scroll",positionEditor,{passive:true});
 let draft=null,expectedDraft=null,expectedError="",chosen="",activeNode=null,selectedItem=null;
 const drafts=new Map();
-let selected="",signature="",inventory=[],inventoryRoot="",generation=0;
+let selected="",signature="",inventoryRoot="",generation=0;
+const inventorySnapshot=SF_TREE.createInventory();
 const canConfigure=r=>r.online&&!(r.platform==="hermes"&&!r.primary&&!r.remote)&&!(r.remote&&!r.url);
 const sfTree=SF_TREE.create({host:nav,actions:[{id:"config",label:"Edit CORE configuration",when:canConfigure,handler:r=>{if(selected!==r.key)load(r.key);}}]});
 const canonical=u=>{try{return new URL(u).href;}catch{return u||"";}};
-const type=r=>String(r.type||"").toUpperCase();
-const supported=r=>["HIRS","HERMES","S3","JANUS","JANUS32","APP"].includes(type(r));
-const platform=r=>["HIRS","HERMES","APP"].includes(type(r))?"hermes":"janus32";
-const match=(e,r)=>!!(e.cid&&r.cid===e.cid||e.id&&(r.id===e.id||r.via===e.id)||e.name&&r.name===e.name||e.url&&r.url&&canonical(e.url)===canonical(r.url));
 function model(){
- const state=CORE_CONNECTION.state(),rootURL=canonical(state.url),connected=state.state==="connected";
- const live=CORE_CONNECTION.rows(),accessible=CORE_CONNECTION.servers(),expected=CORE_CONNECTION.expected();
- if(rootURL!==inventoryRoot){inventory=[];inventoryRoot=rootURL;signature="";drafts.clear();selected="";chosen="";selectedItem=null;activeNode=null;generation++;featurePane.replaceChildren();out.replaceChildren();bridge.hidden=true;}
- if(connected&&(expected.length||live.length))inventory=expected;
- const root=accessible.find(r=>canonical(r.url)===rootURL);
- const result=[];
- if(rootURL)result.push({key:"primary",name:root?.name||root?.id||"Primary server",online:connected,platform:root?platform(root):"hermes",primary:true});
- for(const e of inventory){
-  if(!supported(e))continue;
-  if(root&&(e.cid&&e.cid===root.cid||e.url&&canonical(e.url)===rootURL))continue;
-  const online=connected&&e.enabled!==false&&live.some(r=>match(e,r)&&r.health==="present");
-  result.push({key:"expected:"+(e.cid||e.id||e.name||e.url),name:e.name||e.id||e.cid,online,platform:platform(e),primary:false,url:accessible.find(t=>e.cid?t.cid===e.cid:match(e,t))?.url,remote:type(e)==="APP"});
- }
- // Include live Janus nodes even when inherited inventory lacks their entry.
- for(const r of live){
-  if(!supported(r)||r.health!=="present"||r.relationship==="direct"&&r.transport==="colink"||root&&r.cid===root.cid||inventory.some(e=>match(e,r)))continue;
-  const key="live:"+(r.cid||r.id||r.name);
-  if(!result.some(e=>e.key===key))result.push({key,name:r.name||r.id||r.cid,online:connected,platform:platform(r),primary:false});
- }
- // The current inventory is the visible entry-server scope. It does not
- // carry a recursive per-parent EL yet; do not invent deeper ancestry.
- for(const node of result)if(!node.primary)node.parentKey="primary";
- for(const node of result)if(!canConfigure(node))node.hint=node.online?"CORE configuration endpoint not exposed":"Offline";
- return result;
+ const {rootURL,rows}=inventorySnapshot();
+ if(rootURL!==inventoryRoot){inventoryRoot=rootURL;signature="";drafts.clear();selected="";chosen="";selectedItem=null;activeNode=null;generation++;featurePane.replaceChildren();out.replaceChildren();bridge.hidden=true;}
+ return rows.filter(r=>r.primary||["HIRS","HERMES","S3","JANUS","JANUS32","APP"].includes(r.type)&&!(r.source==="live"&&r.relationship==="direct"&&r.transport==="colink")).map(r=>{
+  const platform=["HIRS","HERMES","APP"].includes(r.type)?"hermes":"janus32";
+  const node={key:r.key,name:r.name,online:r.online,platform,primary:r.primary,parentKey:r.parentKey,
+   remote:r.source==="expected"&&r.type==="APP",url:r.target?.url};
+  if(!canConfigure(node))node.hint=node.online?"CORE configuration endpoint not exposed":"Offline";
+  return node;
+ });
 }
 function refresh(){
  const list=model(),next=JSON.stringify(list);
@@ -279,4 +261,5 @@ OBS_WS.subscribe(e=>{
 });
 CORE_CONNECTION.subscribe(refresh);refresh();
 })();
+
 

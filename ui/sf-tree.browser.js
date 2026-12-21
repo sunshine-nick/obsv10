@@ -73,5 +73,49 @@ function create({host,actions=[],emptyText="Connect in About"}){
  }
  return Object.freeze({render,dispose:tree.dispose,close:tree.close});
 }
-globalThis.SF_TREE=Object.freeze({create});
+
+// Common entry-server inventory projection. This is not a recursive
+// fabric discovery protocol: parentage beyond this scope is not inferred.
+const canonical=url=>{try{return new URL(url).href;}catch{return url||"";}};
+const kind=row=>String(row?.type||"").toUpperCase();
+function matches(expected,row){
+ if(expected.cid)return expected.cid===row.cid;
+ if(expected.id&&(expected.id===row.id||expected.id===row.via))return true;
+ if(expected.url&&row.url&&canonical(expected.url)===canonical(row.url))return true;
+ return !!(expected.name&&expected.name===row.name);
+}
+function createInventory(connection=CORE_CONNECTION){
+ let inventory=[],scope="";
+ return function snapshot(){
+  const state=connection.state(),rootURL=canonical(state.url),connected=state.state==="connected";
+  const live=connection.rows(),targets=connection.servers(),expected=connection.expected();
+  if(rootURL!==scope){scope=rootURL;inventory=[];}
+  if(connected&&(expected.length||live.length))inventory=expected;
+  const root=targets.find(r=>canonical(r.url)===rootURL),result=[];
+  const attach=(row,source,online,target)=>({
+   key:source+":"+(row.cid||row.id||row.name||row.url),name:row.name||row.id||row.cid||row.url,
+   type:kind(row),source,online,primary:false,parentKey:"primary",target:target||null,
+   relationship:row.relationship,transport:row.transport
+  });
+  const uniqueTarget=e=>{const found=targets.filter(t=>matches(e,t));return found.length===1?found[0]:null;};
+  if(rootURL)result.push({key:"primary",name:root?.name||root?.id||"Primary server",type:kind(root)||"HERMES",
+   source:"primary",online:connected,primary:true,target:root||null});
+  for(const e of inventory){
+   if(root&&(e.cid&&e.cid===root.cid||e.url&&canonical(e.url)===rootURL))continue;
+   const target=uniqueTarget(e);
+   const online=connected&&e.enabled!==false&&(live.some(r=>matches(e,r)&&r.health==="present")||!!target);
+   result.push(attach(e,"expected",online,e.enabled===false?null:target));
+  }
+  for(const r of [...live,...targets]){
+   if(root&&r.cid===root.cid||inventory.some(e=>matches(e,r)))continue;
+   const target=uniqueTarget(r);
+   if(r.health!=="present"&&!target)continue;
+   const node=attach(r,"live",connected,target);
+   if(!result.some(e=>e.key===node.key))result.push(node);
+  }
+  return {rootURL,rows:result};
+ };
+}
+globalThis.SF_TREE=Object.freeze({create,createInventory});
 })();
+
