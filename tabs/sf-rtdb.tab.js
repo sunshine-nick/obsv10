@@ -3,7 +3,17 @@
 const panel=inittab("sf-rtdb","SF: Browse RTDB");
 panel.innerHTML=`<style>
 .sfrtdb{height:100%;min-height:0;display:grid;grid-template-columns:minmax(120px,16%) minmax(0,1fr);font-size:var(--fs_panel);--path1:color-mix(in srgb,var(--bg2) 88%,#d98a42 12%);--path2:color-mix(in srgb,var(--bg2) 76%,#d98a42 24%)}
+.sfrtdb.filter-open{grid-template-columns:minmax(120px,16%) minmax(190px,240px) minmax(0,1fr)}
 .sfrtdb nav,.sfrtdb .work{padding:10px;min-width:0;min-height:0;overflow:auto}
+.sfrtdb .filter{margin:10px 0;padding:8px 10px;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--path2);border-radius:8px}
+.sfrtdb .filter[hidden]{display:none}
+.sfrtdb .filter h3{margin:0;flex:1;font-size:1.05em;overflow-wrap:anywhere}
+.sfrtdb .filter .filter-name{color:var(--acc3);margin:5px 0}
+.sfrtdb .filter-list{overflow:auto;min-height:0;background:var(--bg2);border-radius:6px;padding:5px}
+.sfrtdb .filter-row{display:flex;align-items:center;gap:8px;padding:4px 5px;color:var(--acc3);font:inherit;overflow-wrap:anywhere}
+.sfrtdb .filter-row input{margin-left:auto;flex:none;accent-color:var(--acc3)}
+.sfrtdb .filter-row.child{padding-left:17px;border-left:1px solid var(--border)}
+.sfrtdb .filter-master{color:var(--text);border-bottom:1px solid var(--border);margin-bottom:4px}
 .sfrtdb .work{display:flex;flex-direction:column;gap:8px}
 .sfrtdb .panels{display:flex;gap:8px;align-items:stretch;min-height:0;overflow:auto;flex:0 1 43%}
 .sfrtdb .viewer{box-sizing:border-box;flex:1 0 250px;max-width:390px;min-width:0;background:var(--path2);padding:8px 10px;border-radius:8px;display:flex;flex-direction:column;min-height:0}
@@ -23,23 +33,87 @@ panel.innerHTML=`<style>
 .sfrtdb .chart[hidden]{display:none}
 .sfrtdb .chart h3{margin:0 0 4px;font-size:1.05em}
 .sfrtdb .plot{flex:1;min-height:0;position:relative}.sfrtdb .chartbar{display:flex;gap:4px}
-</style><div class="sfrtdb"><nav aria-label="Semantic Fabric"></nav><div class="work"><p class="notice"></p><div class="panels"></div><section class="chart" hidden><h3>Chart</h3><div class="plot"></div><div class="chartbar"></div><p class="chartstatus status"></p></section></div></div>`;
-const q=s=>panel.querySelector(s),panels=q(".panels"),notice=q(".notice"),chart=q(".chart"),plot=q(".plot"),bar=q(".chartbar"),chartStatus=q(".chartstatus");
+</style><div class="sfrtdb"><nav aria-label="Semantic Fabric"></nav><section class="filter" hidden aria-label="Sparse Egress"><div class="head"><h3>Sparse Egress</h3><button class="filter-close" type="button" aria-label="Close sparse filter">×</button></div><div class="filter-name"></div><p class="filter-status status"></p><div class="filter-list"></div></section><div class="work"><p class="notice"></p><div class="panels"></div><section class="chart" hidden><h3>Chart</h3><div class="plot"></div><div class="chartbar"></div><p class="chartstatus status"></p></section></div></div>`;
+const q=s=>panel.querySelector(s),layout=q(".sfrtdb"),filterPane=q(".filter"),filterList=q(".filter-list"),filterStatus=q(".filter-status"),panels=q(".panels"),notice=q(".notice"),chart=q(".chart"),plot=q(".plot"),bar=q(".chartbar"),chartStatus=q(".chartstatus");
 const inventory=SF_TREE.createInventory(),canBrowse=r=>r.online&&!!r.target?.url&&["hermes","janus"].includes(r.target.mode)&&r.type!=="DRYAD";
 const canonical=url=>new URL(url).href;
 const EE=IRIS_EE,active=new Map(),AL=Object.create(null),sources=new Map(),selection=new Map();
 let currentKey="",scope="",signature="",nextId=0,chartDirty=false,inst=null,chartAdapter=null,engine=null,generation=0,minutes=60;
-const tree=SF_TREE.create({host:q("nav"),actions:[{id:"rtdb",label:"Open RTDB",when:canBrowse,handler:choose}]});
+let filter=null;
+const pending=[];let wake=false;
+const tree=SF_TREE.create({host:q("nav"),actions:[{id:"rtdb",label:"Open RTDB",when:canBrowse,handler:choose},{id:"sparse-egress",label:"Sparse Egress",when:canBrowse,handler:openFilter}]});
+function closeFilter(){filter=null;filterPane.hidden=true;layout.classList.remove("filter-open");filterList.replaceChildren();}
+q(".filter-close").onclick=closeFilter;
+function openFilter(row){
+ const p=choose(row);if(!p)return;
+ if(filter?.panel===p)return;
+ filter={panel:p,rows:[],busy:false,loaded:false};
+ filterPane.hidden=false;layout.classList.add("filter-open");q(".filter-name").textContent=p.name;
+ filterList.replaceChildren();filterStatus.textContent="Connecting…";
+ if(p.state==="connected"){if(!p.sparse.checked)setScope(p,true);loadFilter(filter);}
+ else if(p.state==="disconnected")filterStatus.textContent="Connection unavailable";
+ else p.sparse.checked=true;
+}
+function renderFilter(f){
+ if(filter!==f)return;
+ const scroll=filterList.scrollTop;filterList.replaceChildren();
+ function row(label,checked,change,child=false){
+  const el=document.createElement("label");el.className="filter-row"+(child?" child":"");
+  const name=document.createElement("span");name.textContent=label;
+  const box=document.createElement("input");box.type="checkbox";box.checked=checked;box.disabled=f.busy||f.panel.state!=="connected";box.onchange=()=>change(box.checked);el.append(name,box);filterList.append(el);return {el,box};
+ }
+ const n=f.rows.filter(r=>r.sparse).length;
+ const master=row("All / None",f.rows.length>0&&n===f.rows.length,value=>applyFilter(f,f.rows.map(r=>({mid:r.mid,sparse:value}))));
+ master.el.classList.add("filter-master");master.box.indeterminate=n>0&&n<f.rows.length;master.box.disabled=f.busy||f.panel.state!=="connected"||!f.rows.length;
+ const byMid=new Map(f.rows.map(r=>[r.mid,r])),shown=new Set();
+ function mid(r,child=false){if(shown.has(r.mid))return;shown.add(r.mid);row(r.mid,r.sparse,value=>applyFilter(f,[{mid:r.mid,sparse:value}]),child);}
+ for(const r of f.rows.filter(r=>Array.isArray(r.members))){mid(r);for(const member of r.members)if(byMid.has(member))mid(byMid.get(member),true);}
+ for(const r of f.rows)mid(r);
+ filterList.scrollTop=scroll;
+}
+async function loadFilter(f){
+ if(filter!==f||f.busy)return;f.busy=true;filterStatus.textContent="Reading filter…";
+ try{const result=await CORE_METRIC_EGRESS.get(f.panel.url);if(filter!==f)return;f.rows=result.rows;f.loaded=true;filterStatus.textContent="Changes apply immediately";}
+ catch(e){if(filter===f)filterStatus.textContent=e.message||String(e);}
+ finally{f.busy=false;if(filter===f&&f.loaded)renderFilter(f);}
+}
+async function applyFilter(f,rows){
+ if(filter!==f||f.busy||!rows.length)return;f.busy=true;renderFilter(f);filterStatus.textContent="Applying…";
+ try{const result=await CORE_METRIC_EGRESS.set(f.panel.url,rows);if(filter!==f)return;f.rows=result.rows;filterStatus.textContent="Applied";}
+ catch(e){if(filter===f)filterStatus.textContent=e.message||String(e);}
+ finally{f.busy=false;if(filter===f)renderFilter(f);}
+}
+function setScope(p,sparse){
+ if(p.state!=="connected"){p.sparse.checked=false;return;}
+ if(!sparse&&filter?.panel===p)closeFilter();
+ p.sparse.checked=sparse;clearSource(p);p.context.clear();p.complete=false;p.receiving=false;
+ p.status.textContent="Waiting for snapshot";
+ p.shared.send(JSON.stringify({event:"rtdb.reload",scope:sparse?"sparse":"current"}));
+}
+function postPacket(packet){
+ if(packet.p.packetOverflow)return;
+ if(pending.length>=4096){
+  // Never silently lose snapshot delimiters when the CORE event queue is full.
+  packet.p.packetOverflow=true;
+  for(let i=pending.length-1;i>=0;i--)if(pending[i].p===packet.p)pending.splice(i,1);
+  pending.push({...packet,kind:"error",reason:"RTDB receive queue overflow — reopen connection"});
+ }else pending.push(packet);
+ schedulePackets();
+}
+function schedulePackets(){if(wake||!pending.length)return;wake=true;if(EE.emit("obs.sf.rtdb.packet",null)===false)wake=false;}
+function drainPackets(){wake=false;for(let i=0;i<64&&pending.length;i++)receivePacket(pending.shift());schedulePackets();}
+
 const idFor=(p,mid)=>JSON.stringify([p.id,mid]),bindingFor=(id,key)=>JSON.stringify([id,key]);
 function selected(p,mid,key){return selection.has(bindingFor(idFor(p,mid),key));}
 function state(p,state){p.state=state;for(const listener of p.listeners)listener({kind:"state",state,url:p.url});}
-function clearSource(p){
+function clearSource(p,keepSelection=false){
  for(const [id,source] of sources)if(source.panel===p){delete AL[id];sources.delete(id);}
- for(const [key,b] of selection)if(b.panel===p)selection.delete(key);
+ if(!keepSelection)for(const [key,b] of selection)if(b.panel===p)selection.delete(key);
  chartDirty=true;
 }
 function close(p){
  if(!active.has(p.url)||active.get(p.url)!==p)return;
+ if(filter?.panel===p)closeFilter();
  active.delete(p.url);state(p,"disconnected");const old=p.socket;p.socket=null;
  if(old){old.onopen=old.onmessage=old.onerror=old.onclose=null;old.close();}
  clearSource(p);p.listeners.clear();p.context.clear();p.element.remove();
@@ -48,7 +122,7 @@ function close(p){
 }
 function choose(row){
  const url=canonical(row.target.url),existing=active.get(url);
- if(existing){currentKey=existing.key;existing.element.scrollIntoView({block:"nearest",inline:"nearest"});refresh();return;}
+ if(existing){currentKey=existing.key;existing.element.scrollIntoView({block:"nearest",inline:"nearest"});refresh();return existing;}
  if(active.size>=3){notice.textContent="Three RTDBs open. Close one before opening another.";return;}
  const element=document.createElement("section");element.className="viewer";
  element.innerHTML='<div class="head"><h3></h3><select aria-label="RTDB view"><option value="bv">BV tree</option><option value="mid">MID tree</option></select><button class="close" type="button" aria-label="Close RTDB">×</button></div><div class="status"><label><input class="sparse" type="checkbox"> Sparse only</label> <span class="state"></span></div><div class="values" aria-label="Current RTDB values"></div>';
@@ -66,37 +140,33 @@ function choose(row){
  const shared={state:()=>({state:p.state,url}),send:data=>{if(p.socket?.readyState!==WebSocket.OPEN)return false;p.socket.send(data);return true;},subscribe:fn=>{p.listeners.add(fn);return()=>p.listeners.delete(fn);}};
  p.shared=shared;
  p.history=CORE_FFDB_TRANSPORT.create(url,{shared,streamPut:false});
- p.sparse.onchange=()=>{
-  if(p.state!=="connected"){p.sparse.checked=false;return;}
-  clearSource(p);p.context.clear();p.complete=false;p.receiving=false;
-  p.status.textContent="Waiting for snapshot";
-  shared.send(JSON.stringify({event:"rtdb.reload",scope:p.sparse.checked?"sparse":"current"}));
- };
+ p.sparse.onchange=()=>setScope(p,p.sparse.checked);
  p.status.textContent="Connecting…";
  try{
   const socket=p.socket=new WebSocket(url,"nexus-protocol");socket.binaryType="arraybuffer";
-  const post=(kind,fields={})=>EE.emit("obs.sf.rtdb.packet",{kind,p,socket,...fields});
+  const post=(kind,fields={})=>postPacket({kind,p,socket,...fields});
   socket.onopen=()=>post("open");socket.onmessage=e=>post("message",{data:e.data});
   socket.onclose=()=>post("close");socket.onerror=()=>post("error");
  }catch(e){p.status.textContent=String(e);state(p,"disconnected");}
- refresh();
+ refresh();return p;
 }
-EE.on("obs.sf.rtdb.packet",e=>{
+function receivePacket(e){
  const p=e.p;if(active.get(p.url)!==p||e.socket!==p.socket)return;
- if(e.kind==="open"){state(p,"connected");p.socket.send(JSON.stringify({event:"rtdb.reload",scope:"current"}));p.status.textContent="Waiting for snapshot";}
+ if(e.kind==="open"){state(p,"connected");p.socket.send(JSON.stringify({event:"rtdb.reload",scope:p.sparse.checked?"sparse":"current"}));p.status.textContent="Waiting for snapshot";if(filter?.panel===p)loadFilter(filter);}
  else if(e.kind==="message"){
   for(const listener of p.listeners)listener({kind:"message",url:p.url,data:e.data});
   if(typeof e.data!=="string")return;
   let m;try{m=JSON.parse(e.data);}catch(_){return;}
-  if(m.event==="rtdb.snapshot.begin"){clearSource(p);p.context.clear();p.complete=false;p.receiving=true;p.status.textContent="Receiving current values…";}
-  else if(m.event==="rtdb.snapshot.end"){p.complete=true;p.receiving=false;p.status.textContent=p.sparse.checked?"Live · sparse values":"Live · current values";p.dirty=true;}
+  if(m.event==="rtdb.snapshot.begin"){clearSource(p,true);p.context.clear();p.complete=false;p.receiving=true;p.status.textContent="Receiving current values…";}
+  else if(m.event==="rtdb.snapshot.end"){p.complete=true;p.receiving=false;for(const [key,b] of selection)if(b.panel===p&&!sources.has(b.mid))selection.delete(key);chartDirty=true;p.status.textContent=p.sparse.checked?"Live · sparse values":"Live · current values";p.dirty=true;}
   else if(m.event==="rtdb.error")p.status.textContent=m.error||"RTDB unavailable";
   else if(m.event==="metric"){if(p.sparse.checked&&!p.receiving&&!p.complete){p.status.textContent="Sparse filter unconfirmed";return;}p.context.receive({kind:"message",message:m});if(!p.complete)p.status.textContent="Live · snapshot unconfirmed";}
  }else if(e.kind==="close"||e.kind==="error"){
   state(p,"disconnected");const old=p.socket;p.socket=null;old.onopen=old.onmessage=old.onerror=old.onclose=null;old.close();
-  clearSource(p);p.context.clear();p.status.textContent="Connection unavailable";
+  clearSource(p);p.context.clear();p.status.textContent=e.reason||"Connection unavailable";if(filter?.panel===p){filterStatus.textContent="Connection unavailable";filter.busy=true;renderFilter(filter);}
  }
-},null);
+}
+EE.on("obs.sf.rtdb.packet",drainPackets,null);
 function toggle(p,mid,key,checked){
  const id=idFor(p,mid),b=bindingFor(id,key);
  if(checked)selection.set(b,{mid:id,key,panel:p});else selection.delete(b);
@@ -164,7 +234,7 @@ function rebuildChart(){
  }catch(e){chartStatus.textContent=e.message||String(e);}
 }
 new ResizeObserver(()=>{if(inst?.alive&&inst.div.isConnected&&plot.clientWidth&&plot.clientHeight)try{Plotly.Plots.resize(inst.div);}catch{}}).observe(plot);
-EE.every("obs.sf.rtdb.render",250,()=>{for(const p of active.values())render(p);rebuildChart();},null);
+EE.every("obs.sf.rtdb.render",250,()=>{if(pending.length&&!wake)drainPackets();for(const p of active.values())render(p);rebuildChart();},null);
 function refresh(){
  const s=inventory();
  if(scope!==s.rootURL){scope=s.rootURL;for(const p of [...active.values()])close(p);}
