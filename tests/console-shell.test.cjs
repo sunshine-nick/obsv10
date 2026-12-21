@@ -1,27 +1,35 @@
-const vm=require('vm'),fs=require('fs'),assert=require('assert/strict');
+const vm=require('vm'),fs=require('fs'),assert=require('assert/strict'),path=require('path');
 class Element{
- constructor(){this.value='';this.options=[];this.textContent='';this.hidden=false;this.disabled=false;this.handlers={};this.classList={toggle(){}};}
- replaceChildren(...children){this.options=[];this.value='';this.textContent=children.map(n=>n.textContent).join('');}
- appendChild(n){this.options.push(n);if(!this.value)this.value=n.value;}
- querySelector(){return this.shellOption??=new Element();}
+ constructor(){this.value='';this.textContent='';this.hidden=false;this.disabled=false;this.handlers={};this.classList={toggle(){}};}
+ replaceChildren(...children){this.textContent=children.map(n=>n.textContent).join('');}
  addEventListener(n,f){this.handlers[n]=f;} focus(){}
 }
-const els=new Map();const q=s=>{if(!els.has(s))els.set(s,new Element());return els.get(s);};q('.cc-mode').value='diagnostic';
+const els=new Map();const q=s=>{if(!els.has(s))els.set(s,new Element());return els.get(s);};
 const handlers={},EE={on:(n,f)=>handlers[n]=f,emit(n,d){handlers[n](d);return true;}};
-let ws,primarySent=[];
-class Socket{constructor(url){this.url=url;this.readyState=1;ws=this;}send(s){this.sent??=[];this.sent.push(JSON.parse(s));}close(){}}
-const nodes=[{url:'ws://janus:8081/ws',type:'JANUS',name:'Janus'}];
-const context={inittab:()=>({querySelector:q}),IRIS_EE:EE,CORE_CONNECTION:{primary:()=>({type:'HERMES'}),servers:()=>nodes,subscribe(){}},OBS_WS:{state:()=>({url:'ws://hermes:8081/',state:'connected'}),send:s=>{primarySent.push(JSON.parse(s));return true;},subscribe(){}},document:{createElement:()=>new Element(),createTextNode:textContent=>({textContent})},window:{addEventListener(){}},WebSocket:Socket,URL,setTimeout:()=>1,clearTimeout(){}};
-vm.createContext(context);vm.runInContext(fs.readFileSync(require('path').join(__dirname,'../tabs/console.tab.js'),'utf8'),context);
-q('.cc-target').value=nodes[0].url;q('.cc-target').handlers.change();assert.equal(q('.cc-mode').shellOption.disabled,true);
-q('.cc-target').value='primary';q('.cc-target').handlers.change();assert.equal(q('.cc-mode').shellOption.disabled,false);
-q('.cc-mode').value='shell';q('.cc-mode').onchange();q('.cc-connect').onclick();
-assert.equal(ws.url,'ws://hermes:8081/console/shell');ws.onopen();
+let ws,primarySent=[],refresh,action,treeRows,selected;
+class Socket{constructor(url){this.url=url;this.readyState=1;ws=this;}send(s){this.sent??=[];this.sent.push(JSON.parse(s));}close(){this.closed=true;}}
+const hermes={url:'ws://hermes:8081/',type:'HERMES',name:'Hermes1',cid:'H',mode:'hermes',health:'present'};
+const janus={url:'ws://janus:8081/ws',type:'JANUS',name:'Janus',cid:'J',mode:'janus',health:'present'};
+const dryad={type:'DRYAD',name:'Dryad0',cid:'D'};
+let nodes=[hermes,janus],observed=[hermes,janus,{...dryad,health:'present'}],expected=[janus,dryad];
+let connectionState={url:hermes.url,state:'connected'};
+const context={inittab:()=>({querySelector:q}),IRIS_EE:EE,CORE_CONNECTION:{state:()=>connectionState,primary:()=>hermes,rows:()=>observed,expected:()=>expected,servers:()=>nodes,subscribe(fn){refresh=fn;}},OBS_WS:{state:()=>connectionState,send:s=>{primarySent.push(JSON.parse(s));return true;},subscribe(){}},document:{createElement:()=>new Element(),createTextNode:textContent=>({textContent})},window:{addEventListener(){}},WebSocket:Socket,URL,setTimeout:()=>1,clearTimeout(){}};
+vm.createContext(context);
+const source=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
+vm.runInContext(source('ui/sf-tree.browser.js'),context);
+context.SF_TREE={createInventory:context.SF_TREE.createInventory,create(opts){action=opts.actions[0];return {render(rows,key){treeRows=rows;selected=key;}};}};
+vm.runInContext(source('tabs/console.tab.js'),context);
+const choose=name=>action.handler(treeRows.find(r=>r.name===name));
+assert(q('main').hidden,"console not shown before an interface is chosen");
+assert(!action.when(treeRows.find(r=>r.name==='Dryad0')),"unreachable Dryad isn't actionable");
+choose('Janus');assert(q('.cc-shell').hidden);assert(q('main').hidden);assert.equal(selected,'expected:J');
+q('.cc-iris').onclick();assert.equal(ws.url,janus.url);ws.onopen();assert.deepEqual(ws.sent[0],{event:'console.open',mode:'diagnostic'});
+const previous=ws;
+choose('Hermes1');assert(previous.closed);assert.deepEqual(previous.sent.at(-1),{event:'console.close'});assert(!q('.cc-shell').hidden);assert(q('main').hidden);
+q('.cc-shell').onclick();assert.equal(ws.url,'ws://hermes:8081/console/shell');ws.onopen();
 assert.deepEqual(ws.sent[0],{event:'console.open',mode:'shell'});assert.equal(q('.cc-command').disabled,true);
-
 ws.onmessage({data:JSON.stringify({event:'console.opened',mode:'shell'})});
 ws.onmessage({data:JSON.stringify({event:'console.ready'})});assert.equal(q('.cc-command').disabled,false);
-
 assert.equal(q('form').hidden,true);
 const key=(key,extra={})=>q('.cc-keyboard').handlers.keydown({key,preventDefault(){},...extra});
 for(const k of 'echo hi')key(k);
@@ -33,7 +41,11 @@ key('c',{ctrlKey:true});assert.equal(ws.sent.at(-1).text,'\x03');
 q('.cc-keyboard').handlers.paste({clipboardData:{getData:()=> 'pwd'},preventDefault(){}});assert.equal(ws.sent.at(-1).text,'pwd');
 ws.onmessage({data:JSON.stringify({event:'console.output',text:'abc\bX\r\nnext>'})});
 assert.match(q('.cc-output').textContent,/abX\nnext>/);
-q('.cc-close').onclick();q('.cc-mode').value='diagnostic';q('.cc-mode').onchange();q('.cc-connect').onclick();
-assert.deepEqual(primarySent.at(-1),{event:'console.open',mode:'diagnostic'});
+const shell=ws;
+q('.cc-iris').onclick();assert(shell.closed);assert.deepEqual(primarySent.at(-1),{event:'console.open',mode:'diagnostic'});
 assert.equal(q('form').hidden,false);
-console.log('PASS inline shell keystrokes, history keys, paste, terminal output and preserved IRIS connection');
+q('.cc-direct').onclick();assert.deepEqual(primarySent.at(-1),{event:'console.close'});assert(q('.cc-shell').hidden);assert(!q('.cc-manual').hidden);
+q('.cc-url').value='ws://dryad:8081/ws';q('.cc-iris').onclick();assert.equal(ws.url,'ws://dryad:8081/ws');
+ws.onopen();assert.deepEqual(ws.sent[0],{event:'console.open',mode:'diagnostic'});
+choose('Janus');q('.cc-iris').onclick();const lost=ws;nodes=[hermes];observed=[hermes];refresh();assert(lost.closed);assert(q('main').hidden);assert.equal(selected,'');
+console.log('PASS SF tree selection, capability filtering, automatic connection, node switching, manual IRIS, lost endpoint, inline shell keystrokes and primary IRIS');
