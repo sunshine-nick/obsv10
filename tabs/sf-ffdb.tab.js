@@ -30,7 +30,12 @@ panel.innerHTML=`<style>
 .sffdb .plain{display:block;width:100%;height:min(58vh,540px);min-height:180px;resize:vertical;box-sizing:border-box;font:var(--fs_mono)/1.4 monospace;color:var(--text);background:var(--bg2);border:1px solid var(--border);border-radius:6px;padding:10px}
 .sffdb .actions .josh-toggle.selected{background:var(--acc);color:white}
 .sffdb .jsoneditor{border-color:var(--border)}
-.sffdb .jsoneditor-menu{background:var(--acc);border-bottom-color:var(--acc)}
+.sffdb .jsoneditor>.jsoneditor-menu{background:var(--acc);border-bottom-color:var(--acc)}
+/* The dropdown uses the same class as the toolbar, but needs its own contrast. */
+.sffdb .jsoneditor-contextmenu .jsoneditor-menu{background:#fff;border-color:#d3d3d3}
+.sffdb .jsoneditor-contextmenu .jsoneditor-menu button{color:#222}
+.sffdb .jsoneditor-contextmenu .jsoneditor-menu button:hover,.sffdb .jsoneditor-contextmenu .jsoneditor-menu button:focus{color:#111;background:#eee}
+.sffdb .jsoneditor-contextmenu .jsoneditor-menu li button.jsoneditor-selected,.sffdb .jsoneditor-contextmenu .jsoneditor-menu li button.jsoneditor-selected:hover,.sffdb .jsoneditor-contextmenu .jsoneditor-menu li button.jsoneditor-selected:focus{color:#fff;background:var(--acc)}
 .sffdb .feedback{font-size:.9em;overflow-wrap:anywhere;white-space:pre-wrap;margin:8px 0 0}
 .sffdb .feedback:empty{display:none}
 @media(max-width:850px){.sffdb{grid-template-columns:minmax(90px,18%) minmax(110px,29%) minmax(0,1fr)}}
@@ -67,7 +72,11 @@ function setText(value){
 async function toggleJosh(){
  if(switching||busy||!ready||!loaded||!hasText)return;
  if(josh){
-  try{const value=josh.getText();releaseJosh();plain.value=value;sync();}
+  try{
+   let value=josh.getText();
+   try{value=JSON.stringify(JSON.parse(value),null,2);}catch(_){}
+   releaseJosh();plain.value=value;sync();
+  }
   catch(e){feedback.textContent=e.message||String(e);}
   return;
  }
@@ -76,7 +85,7 @@ async function toggleJosh(){
   await ensureJosh();
   if(g!==generation||r!==readGeneration||!ready||!loaded||!hasText||busy)return;
   // Read the latest text after lazy-loading, including unsaved edits.
-  const value=plain.value;let mode="tree";
+  const value=plain.value;let mode="preview";
   try{JSON.parse(value);}catch(_){mode="code";}
   host.hidden=false;
   try{
