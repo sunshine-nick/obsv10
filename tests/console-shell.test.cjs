@@ -18,10 +18,10 @@ q('.cc-target').value='primary';q('.cc-target').handlers.change();assert.equal(q
 q('.cc-mode').value='shell';q('.cc-mode').onchange();q('.cc-connect').onclick();
 assert.equal(ws.url,'ws://hermes:8081/console/shell');ws.onopen();
 assert.deepEqual(ws.sent[0],{event:'console.open',mode:'shell'});assert.equal(q('.cc-command').disabled,true);
-ws.onmessage({data:JSON.stringify({event:'console.pending',id:'abcdef123456'})});assert.match(q('.cc-output').textContent,/shell-approve/);
+
 ws.onmessage({data:JSON.stringify({event:'console.opened',mode:'shell'})});
 ws.onmessage({data:JSON.stringify({event:'console.ready'})});assert.equal(q('.cc-command').disabled,false);
 q('.cc-command').value='echo hi';q('form').onsubmit({preventDefault(){}});assert.deepEqual(ws.sent.at(-1),{event:'console.input',text:'echo hi\r'});
 q('.cc-close').onclick();q('.cc-mode').value='diagnostic';q('.cc-mode').onchange();q('.cc-connect').onclick();
 assert.deepEqual(primarySent.at(-1),{event:'console.open',mode:'diagnostic'});
-console.log('PASS OBS mode capabilities, pending approval UI, shell input and preserved IRIS connection');
+console.log('PASS OBS mode capabilities, direct shell connection, shell input and preserved IRIS connection');

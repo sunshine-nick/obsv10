@@ -65,7 +65,6 @@ function open(){const m={event:"console.open",mode:sessionMode};
  if(!send(m)){close("Cannot open console",false);return;}deadline();}
 function receive(m){
  if(!active||!m||typeof m.event!=="string")return;
- if(m.event==="console.pending"&&sessionMode==="shell"){ui("Awaiting local approval");append("Request "+String(m.id)+"\nOn Hermes, from hermesv10 run:\n  node shell-approve.mjs\nConfirm the matching request.\n\n");deadline(125000);return;}
  if(m.event==="console.opened"){ui(sessionMode==="shell"?"Connected — local shell":"Connected — IRIS");return;}
  if(m.event==="console.output"&&typeof m.text==="string"){append(m.text);return;}
  if(m.event==="console.ready"){clearTimeout(timer);ready=true;ui(sessionMode==="shell"?"Connected — local shell":"Connected — IRIS");input.focus();}
