@@ -36,16 +36,9 @@ devcon.innerHTML = `
     <div class="dc-grid console-closed">
       <section class="dc-panel dc-log" aria-label="Event log"></section>
       <div class="dc-center">
-        <section class="dc-panel dc-chart"><div style="display:flex;align-items:center;justify-content:space-between"><h3>Chart</h3><label class="dc-console-control"><input class="dc-console-toggle" type="checkbox" aria-controls="dc-console" aria-expanded="false"> Console</label></div><div class="dc-chart-content" style="flex:1;min-height:0"></div></section>
-        <section class="dc-panel dc-console" id="dc-console"></section>
+        <section class="dc-panel dc-chart"><div style="display:flex;align-items:center;justify-content:space-between"><h3>Chart</h3></div><div class="dc-chart-content" style="flex:1;min-height:0"></div></section>
       </div>
       <section class="dc-panel dc-rtdb" aria-label="RTDB tree"></section>
     </div>
   </div>
 `;
-const dcGrid = devcon.querySelector('.dc-grid');
-const dcToggle = devcon.querySelector('.dc-console-toggle');
-dcToggle.addEventListener('change', () => {
-  dcGrid.classList.toggle('console-closed', !dcToggle.checked);
-  dcToggle.setAttribute('aria-expanded', String(dcToggle.checked));
-});
