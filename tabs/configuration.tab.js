@@ -142,10 +142,11 @@ function field(host,obj,key,label=key,readonly=false){
  else{input.type=typeof value==="number"?"number":"text";input.value=value??"";if(value===null)input.placeholder="auto";input.onchange=()=>{if(typeof value==="number"){if(input.value!==""&&Number.isFinite(input.valueAsNumber))obj[key]=input.valueAsNumber;else input.value=obj[key];}else obj[key]=input.value===""&&value===null?null:input.value;};}
  input.disabled=readonly;wrap.append(name,input);host.append(wrap);
 }
+const featureLabel=key=>key==="identity"?"ID":key==="live_list"?"Expected List":key;
 function featureList(){
  featurePane.replaceChildren();
  if(!draft)return;
- const items=[["identity","ID"],...Object.keys(draft.features).map(k=>[k,k])];
+ const items=[["identity","ID"],...Object.keys(draft.features).map(k=>[k,featureLabel(k)])];
  for(const [key,label] of items){
   const b=el("button",label,"feature"+(key===chosen?" selected":"")+(key!=="identity"&&!draft.features[key]?" offline":""));
   b.type="button";b.onclick=()=>{selectedItem=null;chosen=chosen===key?"":key;featureList();editor();positionEditor();};featurePane.append(b);
@@ -199,7 +200,7 @@ function editor(){
  const nested=activeNode.platform==="hermes"&&draft.features[chosen]&&["live_list","orchestration"].includes(chosen);
  const host=nested?el("div",undefined,"master"):out;
  if(nested){out.classList.add("nested");out.append(host);}
- const header=el("div",undefined,"featurehead");header.append(el("h3",chosen==="identity"?"ID":chosen));host.append(header);
+ const header=el("div",undefined,"featurehead");header.append(el("h3",featureLabel(chosen)));host.append(header);
  if(chosen==="identity"){
   for(const k of Object.keys(draft.identity||{}))field(host,draft.identity,k,k,true);
   host.append(el("p","Identity reference; changes are not applied.","note"));return;
