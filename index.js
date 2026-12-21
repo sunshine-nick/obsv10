@@ -48,11 +48,11 @@
  await require("./ui/sf-tree.browser.js");
  await require("./tabs/configuration.tab.js");
  await require("./tabs/sf-ffdb.tab.js");
- await require("./tabs/db.tab.js");
  await require("./tabs/devcon/chart.panel.js");
  await require("./tabs/console.tab.js");
  await require("./tabs/chartgen3/chartgen3.tab.js");
  await require("./tabs/frb/frb.v10.js");
 }catch(e){document.getElementById("tabcontent").textContent=String(e);console.error(e);}})();
+
 
 
