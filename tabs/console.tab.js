@@ -71,19 +71,16 @@ panel.innerHTML=`
 .cc-terminal{--path1:color-mix(in srgb,var(--bg2) 88%,#d98a42 12%);--path2:color-mix(in srgb,var(--bg2) 76%,#d98a42 24%);height:100%;min-height:0;display:grid;grid-template-columns:minmax(120px,16%) minmax(120px,var(--sf-mid-width,16%)) minmax(0,1fr);font-size:var(--fs_panel)}
 .cc-terminal nav,.cc-terminal .cc-mid{padding:12px 0 12px 8px;overflow:auto;min-width:0;min-height:0}
 .cc-terminal nav{padding-left:12px}
-.cc-terminal .cc-mid[hidden],.cc-terminal main[hidden],.cc-terminal .cc-manual[hidden]{display:none}
+.cc-terminal .cc-mid[hidden],.cc-terminal main[hidden]{display:none}
 .cc-terminal.active .cc-mid,.cc-terminal.active main{background:var(--path1)}
 .cc-terminal.active .cc-mid{border-radius:8px 0 0 8px}
 .cc-terminal.active main{border-radius:0 10px 10px 0}
 .cc-terminal main{display:flex;flex-direction:column;min-height:0;min-width:0;gap:8px;padding:12px;position:relative}
 .cc-terminal main button,.cc-terminal input{background:var(--bg);color:var(--text);border:1px solid var(--border);padding:7px;border-radius:6px;font:inherit;min-width:0}
 .cc-terminal button{cursor:pointer}.cc-terminal button:disabled{opacity:.5;cursor:default}
-.cc-terminal .cc-mode,.cc-terminal .cc-direct{display:block;width:100%;text-align:left;padding:6px 8px;font:inherit;color:var(--text);background:transparent;border:0;overflow-wrap:anywhere}
+.cc-terminal .cc-mode{display:block;width:100%;text-align:left;padding:6px 8px;font:inherit;color:var(--text);background:transparent;border:0;overflow-wrap:anywhere}
 .cc-terminal .cc-mode[hidden]{display:none}
-.cc-terminal .cc-mode.selected,.cc-terminal .cc-direct.selected{background:var(--path2);color:var(--acc3);font-weight:600;border-radius:8px 0 0 8px}
-.cc-terminal .cc-direct{margin-top:12px}
-.cc-terminal .cc-manual{padding:6px 8px}
-.cc-terminal .cc-url{width:100%;box-sizing:border-box}
+.cc-terminal .cc-mode.selected{background:var(--path2);color:var(--acc3);font-weight:600;border-radius:8px 0 0 8px}
 .cc-terminal .cc-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .cc-terminal .cc-status{color:var(--text);font-size:.9em}
 .cc-terminal pre{flex:1;min-height:0;overflow:auto;margin:0;padding:12px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font: var(--fs_mono,14px)/1.4 monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
@@ -94,9 +91,8 @@ panel.innerHTML=`
 @media(max-width:850px){.cc-terminal{grid-template-columns:minmax(90px,15%) minmax(100px,18%) minmax(0,1fr)}}
 </style>
 <div class="cc-terminal">
- <nav aria-label="Semantic Fabric"><div class="cc-tree"></div><button class="cc-direct" type="button">Direct WebSocket…</button></nav>
+ <nav aria-label="Semantic Fabric"><div class="cc-tree"></div></nav>
  <div class="cc-mid" aria-label="Console interfaces" hidden>
-  <div class="cc-manual" hidden><input class="cc-url" aria-label="Direct WebSocket URL" placeholder="ws://host:port/ws"></div>
   <button class="cc-mode cc-iris" type="button">IRIS</button><button class="cc-mode cc-shell" type="button" hidden>Linux shell</button>
  </div>
  <main hidden><div class="cc-bar"><strong class="cc-title">IRIS console</strong><span class="cc-status" aria-live="polite">Disconnected</span><button class="cc-connect">Reconnect</button><button class="cc-close" disabled>Disconnect</button><button class="cc-clear">Clear</button><button class="cc-break" hidden>Ctrl-C</button><button class="cc-eof" hidden>Ctrl-D</button></div>
@@ -104,7 +100,7 @@ panel.innerHTML=`
  <textarea class="cc-keyboard" aria-label="Console terminal keyboard input" tabindex="-1" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
  </main>
 </div>`;
-const q=s=>panel.querySelector(s),url=q(".cc-url"),out=q(".cc-output");
+const q=s=>panel.querySelector(s),out=q(".cc-output");
 const keyboard=q(".cc-keyboard"),terminal=createTerminalBuffer();
 let socket=null, primary=false, active=false, ready=false, generation=0, timer=null, state="Disconnected",sessionMode="diagnostic";
 let selected="",node=null,chosenMode="",scope="",signature="";
@@ -123,11 +119,8 @@ function drawTree(s=rows()){
  if(signature!==next){signature=next;sf.render(s.rows,selected);}
 }
 function renderSelection(){
- const manual=selected==="manual";
  q(".cc-terminal").classList.toggle("active",!!selected);
- q(".cc-direct").classList.toggle("selected",manual);
  q(".cc-mid").hidden=!selected;
- q(".cc-manual").hidden=!manual;
  q(".cc-shell").hidden=!node||!shellAvailable(node);
  q(".cc-iris").classList.toggle("selected",chosenMode==="diagnostic");
  q(".cc-shell").classList.toggle("selected",chosenMode==="shell");
@@ -139,8 +132,8 @@ function resetSelection(note="Disconnected"){
 }
 function refreshNodes(){
  const snap=rows();
- if(scope!==snap.rootURL){scope=snap.rootURL;signature="";if(selected&&selected!=="manual")resetSelection("Primary changed");}
- if(selected&&selected!=="manual"){
+ if(scope!==snap.rootURL){scope=snap.rootURL;signature="";if(selected)resetSelection("Primary changed");}
+ if(selected){
   const next=snap.rows.find(r=>r.key===selected&&canConsole(r));
   if(!next||targetKey(next)!==targetKey(node))resetSelection("Server unavailable");
   else node=next;
@@ -151,10 +144,6 @@ function chooseNode(row){
  const next=rows().rows.find(r=>r.key===row.key&&canConsole(r)&&targetKey(r)===targetKey(row));
  if(!next||selected===next.key&&targetKey(next)===targetKey(node))return;
  resetSelection();selected=next.key;node=next;drawTree();renderSelection();
-}
-function chooseManual(){
- if(selected==="manual")return;
- resetSelection();selected="manual";drawTree();renderSelection();url.focus();
 }
 function chooseMode(value){
  if(!selected||!["diagnostic","shell"].includes(value)||value==="shell"&&(!node||!shellAvailable(node)))return;
@@ -233,7 +222,7 @@ function terminalKey(e){
  else if(!e.ctrlKey&&Array.from(key).length===1)bytes=(e.altKey?"\x1b":"")+key;
  if(bytes!==undefined){e.preventDefault();sendKeys(bytes);}
 }
-function ui(next){state=next;q(".cc-status").textContent=next;q(".cc-close").disabled=!active;q(".cc-connect").hidden=active||!chosenMode;url.disabled=active;
+function ui(next){state=next;q(".cc-status").textContent=next;q(".cc-close").disabled=!active;q(".cc-connect").hidden=active||!chosenMode;
  const shell=(active?sessionMode:chosenMode)==="shell";
  q(".cc-title").textContent=shell?"Linux shell (development)":"IRIS console";
  q(".cc-break").hidden=q(".cc-eof").hidden=!shell;keyboard.disabled=!ready;
@@ -259,19 +248,15 @@ function receive(m){
 }
 function connect(){
  if(!selected||!chosenMode)return;
- const manual=selected==="manual";
- if(!manual){
-  const current=rows().rows.find(r=>r.key===selected&&canConsole(r)&&targetKey(r)===targetKey(node));
-  if(!current){resetSelection("Server unavailable");drawTree();return;}
-  if(chosenMode==="shell"&&!shellAvailable(current)){ui("Linux shell unavailable");return;}
-  node=current;
- }
- if(manual&&chosenMode==="shell")return;
+ const current=rows().rows.find(r=>r.key===selected&&canConsole(r)&&targetKey(r)===targetKey(node));
+ if(!current){resetSelection("Server unavailable");drawTree();return;}
+ if(chosenMode==="shell"&&!shellAvailable(current)){ui("Linux shell unavailable");return;}
+ node=current;
  sessionMode=chosenMode;
- ++generation;active=true;ready=false;history=[];resetLine();primary=!manual&&node.primary&&sessionMode!=="shell";clearOutput();ui("Connecting…");
+ ++generation;active=true;ready=false;history=[];resetLine();primary=node.primary&&sessionMode!=="shell";clearOutput();ui("Connecting…");
  if(primary){if(OBS_WS.state().state!=="connected"){close("Primary not connected",false);return;}open();return;}
  try{
-  const endpoint=new URL(manual?url.value.trim():node.target.url);
+  const endpoint=new URL(node.target.url);
   if(sessionMode==="shell"){endpoint.pathname="/console/shell";endpoint.search="";endpoint.hash="";}
   if(!["ws:","wss:"].includes(endpoint.protocol)||endpoint.username||endpoint.password)throw Error("WebSocket URL required");
   const token=generation,s=new WebSocket(endpoint.href,"nexus-protocol");socket=s;
@@ -291,7 +276,6 @@ EE.on("obs.console.native",e=>{
 });
 EE.on("obs.console.action",e=>{
  if(e.kind==="node")chooseNode(e.row);
- if(e.kind==="manual")chooseManual();
  if(e.kind==="mode")chooseMode(e.mode);
  if(e.kind==="connect"&&!active)connect();
  if(e.kind==="close")close();
@@ -314,7 +298,6 @@ OBS_WS.subscribe(e=>{
  else if(e.kind==="close"||(e.kind==="state"&&e.state!=="connected"))close("Primary disconnected",false);
 });
 CORE_CONNECTION.subscribe(refreshNodes);refreshNodes();ui(state);
-q(".cc-direct").onclick=()=>EE.emit("obs.console.action",{kind:"manual"});
 q(".cc-iris").onclick=()=>EE.emit("obs.console.action",{kind:"mode",mode:"diagnostic"});
 q(".cc-shell").onclick=()=>EE.emit("obs.console.action",{kind:"mode",mode:"shell"});
 q(".cc-connect").onclick=()=>EE.emit("obs.console.action",{kind:"connect"});
@@ -330,5 +313,6 @@ q(".cc-break").onclick=()=>EE.emit("obs.console.action",{kind:"input",text:"\x03
 q(".cc-eof").onclick=()=>EE.emit("obs.console.action",{kind:"input",text:"\x04",raw:true});
 window.addEventListener("pagehide",()=>close("Disconnected"),{once:true});
 })();
+
 
 

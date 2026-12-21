@@ -61,9 +61,8 @@ key('c',{ctrlKey:true});assert.match(q('.cc-output').textContent,/>  $/);
 q('.cc-keyboard').handlers.paste({clipboardData:{getData:()=> 'h\n'},preventDefault(){}});
 key('Enter');assert.deepEqual(primarySent.at(-1),{event:'console.input',text:'h'});
 receive({event:'console.ready'});
-q('.cc-direct').onclick();assert.deepEqual(primarySent.at(-1),{event:'console.close'});assert(q('.cc-shell').hidden);assert(!q('.cc-manual').hidden);
-q('.cc-url').value='ws://dryad:8081/ws';q('.cc-iris').onclick();assert.equal(ws.url,'ws://dryad:8081/ws');
-ws.onopen();assert.deepEqual(ws.sent[0],{event:'console.open',mode:'diagnostic'});
+assert(!panel.innerHTML.includes("Direct WebSocket")&&!panel.innerHTML.includes("cc-url"),"no manual endpoint input");
 choose('Janus');q('.cc-iris').onclick();const lost=ws;nodes=[hermes];observed=[hermes];refresh();assert(lost.closed);assert(q('main').hidden);assert.equal(selected,'');
-console.log('PASS SF tree selection, capability filtering, automatic connection, node switching, manual IRIS, lost endpoint, shared inline terminal for Linux shell and IRIS');
+console.log('PASS SF tree selection, capability filtering, automatic connection, node switching, device-only access, lost endpoint, shared inline terminal for Linux shell and IRIS');
+
 
