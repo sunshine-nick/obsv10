@@ -80,11 +80,12 @@ function positionEditor(){
 }
 const resize=new ResizeObserver(positionEditor);resize.observe(workspace);resize.observe(out);
 featurePane.addEventListener("scroll",positionEditor,{passive:true});
+let egressGeneration=0;
 let draft=null,expectedDraft=null,expectedError="",chosen="",activeNode=null,selectedItem=null;
 const drafts=new Map();
 let selected="",signature="",inventoryRoot="",generation=0;
 const inventorySnapshot=SF_TREE.createInventory();
-const canConfigure=r=>r.online&&!!r.url&&!(r.platform==="hermes"&&!r.primary&&!r.remote);
+const canConfigure=r=>r.online&&!!r.url;
 const sfTree=SF_TREE.create({host:nav,actions:[{id:"config",label:"Edit CORE configuration",when:canConfigure,handler:r=>{if(selected!==r.key)load(r.key);}}]});
 const canonical=u=>{try{return new URL(u).href;}catch{return u||"";}};
 function model(){
@@ -93,7 +94,7 @@ function model(){
  return rows.filter(r=>r.primary||["HIRS","HERMES","S3","JANUS","JANUS32","APP"].includes(r.type)&&!(r.source==="live"&&r.relationship==="direct"&&r.transport==="colink")).map(r=>{
   const platform=["HIRS","HERMES","APP"].includes(r.type)?"hermes":"janus32";
   const node={key:r.key,name:r.name,online:r.online,platform,primary:r.primary,parentKey:r.parentKey,
-   remote:r.source==="expected"&&r.type==="APP",url:r.target?.url};
+   remote:platform==="hermes"&&!r.primary,url:r.target?.url};
   if(!canConfigure(node))node.hint=node.online?"CORE configuration endpoint not exposed":"Offline";
   return node;
  });
@@ -124,13 +125,13 @@ function field(host,obj,key,label=key,readonly=false){
  else{input.type=typeof value==="number"?"number":"text";input.value=value??"";if(value===null)input.placeholder="auto";input.onchange=()=>{if(typeof value==="number"){if(input.value!==""&&Number.isFinite(input.valueAsNumber))obj[key]=input.valueAsNumber;else input.value=obj[key];}else obj[key]=input.value===""&&value===null?null:input.value;};}
  input.disabled=readonly;wrap.append(name,input);host.append(wrap);
 }
-const featureLabel=key=>key==="identity"?"ID":key==="live_list"?"Expected List":key;
+const featureLabel=key=>key==="identity"?"ID":key==="live_list"?"Expected List":key==="metric_egress"?"Metric Egress":key;
 function featureList(){
  featurePane.replaceChildren();
  if(!draft)return;
- const items=[["identity","ID"],...Object.keys(draft.features).map(k=>[k,featureLabel(k)])];
+ const items=[["identity","ID"],...Object.keys(draft.features).map(k=>[k,featureLabel(k)]),["metric_egress","Metric Egress"]];
  for(const [key,label] of items){
-  const b=el("button",label,"feature"+(key===chosen?" selected":"")+(key!=="identity"&&!draft.features[key]?" offline":""));
+  const b=el("button",label,"feature"+(key===chosen?" selected":"")+(key!=="identity"&&key!=="metric_egress"&&!draft.features[key]?" offline":""));
   b.type="button";b.onclick=()=>{selectedItem=null;chosen=chosen===key?"":key;featureList();editor();positionEditor();};featurePane.append(b);
  }
 }
@@ -177,12 +178,46 @@ function alignDetail(){
  const center=row.offsetTop+row.offsetHeight/2;
  detail.style.marginTop=Math.max(0,Math.min(center-detail.offsetHeight/2,Math.max(0,master.offsetHeight-detail.offsetHeight)))+"px";
 }
+function metricEgressEditor(host){
+ const request=++egressGeneration,url=activeNode.url,key=selected;
+ const status=el("p","Reading metric egress…","note");host.append(status);
+ const valid=()=>request===egressGeneration&&key===selected&&chosen==="metric_egress";
+ CORE_METRIC_EGRESS.get(url).then(result=>{
+  if(!valid())return;
+  let rows=result.rows.map(r=>({...r}));
+  const table=el("table");table.style.cssText="width:100%;border-collapse:collapse;font:var(--fs_panel) sans-serif";
+  const head=el("tr");for(const label of ["MID","Parent","Sparse"]){const th=el("th",label);th.style.textAlign=label==="MID"?"left":"center";head.append(th);}table.append(head);
+  const all=el("tr");all.append(el("td","All / None"));const masters={},checks={parent:[],sparse:[]};
+  const sync=()=>{for(const col of ["parent","sparse"]){const n=rows.filter(r=>r[col]).length;masters[col].checked=rows.length>0&&n===rows.length;masters[col].indeterminate=n>0&&n<rows.length;masters[col].disabled=!rows.length;}};
+  for(const col of ["parent","sparse"]){
+   const cell=el("td"),c=el("input");cell.style.textAlign="center";c.type="checkbox";c.setAttribute("aria-label","All "+col+" metrics");
+   masters[col]=c;c.onchange=()=>{for(const r of rows)r[col]=c.checked;for(const x of checks[col])x.checked=c.checked;sync();};cell.append(c);all.append(cell);
+  }table.append(all);
+  const byMid=new Map(rows.map(r=>[r.mid,r])),shown=new Set();
+  function line(row,indent){
+   if(shown.has(row.mid))return;shown.add(row.mid);const tr=el("tr"),name=el("td",row.mid);name.style.cssText="padding:4px 2px;color:var(--acc3);overflow-wrap:anywhere;"+(indent?"padding-left:16px;border-left:1px solid var(--border);":"");tr.append(name);
+   for(const col of ["parent","sparse"]){
+    const cell=el("td"),c=el("input");cell.style.textAlign="center";c.type="checkbox";c.checked=row[col];c.setAttribute("aria-label",row.mid+" "+col);c.onchange=()=>{row[col]=c.checked;sync();};checks[col].push(c);cell.append(c);tr.append(cell);
+   }table.append(tr);
+  }
+  for(const group of rows.filter(r=>Array.isArray(r.members))){line(group,false);for(const member of group.members)if(byMid.has(member))line(byMid.get(member),true);}
+  for(const row of rows)line(row,false);
+  sync();host.append(table);status.textContent=result.persistent?"Persistent egress configuration":"Runtime-only egress configuration";
+  const save=el("button","Save and apply");save.disabled=!rows.length;host.append(save);
+  save.onclick=async()=>{save.disabled=true;const values=rows.map(({mid,parent,sparse})=>({mid,parent,sparse}));status.textContent="Saving…";
+   try{const response=await CORE_METRIC_EGRESS.set(url,values);if(valid())status.textContent=response.persistent?"Saved and applied":"Applied until restart";}
+   catch(e){if(valid())status.textContent=e.message||String(e);}
+   finally{if(valid())save.disabled=false;}
+  };
+ }).catch(e=>{if(valid())status.textContent=e.message||String(e);});
+}
 function editor(){
- out.replaceChildren();out.classList.remove("nested","has-detail");bridge.hidden=true;if(!draft||!chosen)return;
+ egressGeneration++;out.replaceChildren();out.classList.remove("nested","has-detail");bridge.hidden=true;if(!draft||!chosen)return;
  const nested=activeNode.platform==="hermes"&&draft.features[chosen]&&["live_list","orchestration"].includes(chosen);
  const host=nested?el("div",undefined,"master"):out;
  if(nested){out.classList.add("nested");out.append(host);}
  const header=el("div",undefined,"featurehead");header.append(el("h3",featureLabel(chosen)));host.append(header);
+ if(chosen==="metric_egress"){metricEgressEditor(host);return;}
  if(chosen==="identity"){
   for(const k of Object.keys(draft.identity||{}))field(host,draft.identity,k,k,true);
   host.append(el("p","Identity reference; changes are not applied.","note"));return;
@@ -231,7 +266,7 @@ async function load(key){
    if(request!==generation)return;
    drafts.set(key,{draft,expectedDraft,expectedError});
   }
-  if(!draft)throw Error(expectedError||"No accessible CORE endpoint for "+r.name);
+  if(!draft){draft={identity:{name:r.name},features:{},config:{}};out.textContent=expectedError||"CORE startup configuration unavailable.";}
   featureList();
  }catch(e){if(request===generation){drafts.delete(key);out.textContent="CORE configuration unavailable: "+(e.message||e);}}
 }

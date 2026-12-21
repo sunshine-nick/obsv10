@@ -46,6 +46,7 @@
  });
  await require("./ui/tree.browser.js");
  await require("./ui/sf-tree.browser.js");
+ await require("./core/metric-egress.browser.js");
  await require("./tabs/configuration.tab.js");
  await require("./vendor/loadJosh.js");
  await require("./tabs/sf-ffdb.tab.js");

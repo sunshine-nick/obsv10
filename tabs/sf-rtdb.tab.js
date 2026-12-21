@@ -2,104 +2,177 @@
 "use strict";
 const panel=inittab("sf-rtdb","SF: Browse RTDB");
 panel.innerHTML=`<style>
-.sfrtdb{height:100%;min-height:0;display:grid;grid-template-columns:minmax(120px,16%) minmax(270px,min(390px,40%)) minmax(0,1fr);font-size:var(--fs_panel);--path1:color-mix(in srgb,var(--bg2) 88%,#d98a42 12%);--path2:color-mix(in srgb,var(--bg2) 76%,#d98a42 24%)}
-.sfrtdb nav,.sfrtdb .mid,.sfrtdb .work{padding:12px;min-width:0;min-height:0;overflow:auto}
-.sfrtdb.active .mid{background:var(--path1);border-radius:8px}
-.sfrtdb .viewer{box-sizing:border-box;width:100%;height:100%;background:var(--path2);padding:8px 10px;border-radius:8px;display:flex;flex-direction:column;min-height:0}
-.sfrtdb .viewer[hidden]{display:none}
-.sfrtdb .head{display:flex;align-items:center;gap:6px}
-.sfrtdb .head h3{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sfrtdb .head select{max-width:95px}
-.sfrtdb .mid{padding:8px}
-@media(max-width:720px){.sfrtdb{grid-template-columns:minmax(100px,28%) minmax(0,1fr)}.sfrtdb .work{display:none}}
-.sfrtdb h3{margin:0;font-size:1.05em}
-.sfrtdb select,.sfrtdb .close{background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:5px;font:inherit;padding:4px 8px}
-.sfrtdb .close{cursor:pointer}
-.sfrtdb .status{color:var(--text2);font-size:.8em;margin:6px 0}
+.sfrtdb{height:100%;min-height:0;display:grid;grid-template-columns:minmax(120px,16%) minmax(0,1fr);font-size:var(--fs_panel);--path1:color-mix(in srgb,var(--bg2) 88%,#d98a42 12%);--path2:color-mix(in srgb,var(--bg2) 76%,#d98a42 24%)}
+.sfrtdb nav,.sfrtdb .work{padding:10px;min-width:0;min-height:0;overflow:auto}
+.sfrtdb .work{display:flex;flex-direction:column;gap:8px}
+.sfrtdb .panels{display:flex;gap:8px;align-items:stretch;min-height:0;overflow:auto;flex:0 1 43%}
+.sfrtdb .viewer{box-sizing:border-box;flex:1 0 250px;max-width:390px;min-width:0;background:var(--path2);padding:8px 10px;border-radius:8px;display:flex;flex-direction:column;min-height:0}
+.sfrtdb .head{display:flex;align-items:center;gap:5px}
+.sfrtdb .head h3{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0;font-size:1.05em}
+.sfrtdb select,.sfrtdb button{background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:5px;font:inherit;padding:4px 6px;cursor:pointer}
+.sfrtdb .head select{max-width:94px}
+.sfrtdb .status,.sfrtdb .notice{color:var(--text2);font-size:.8em;margin:5px 0}
+.sfrtdb .notice:empty{display:none}
 .sfrtdb .values{background:var(--bg2);border:1px solid var(--border);border-radius:6px;padding:5px;flex:1;min-height:0;overflow:auto;font:var(--fs_mono)/1.5 monospace}
 .sfrtdb details{margin-left:6px;border-left:1px solid var(--border);padding-left:4px}
 .sfrtdb summary{cursor:pointer;color:var(--text)}
-.sfrtdb .leaf{display:flex;gap:6px;align-items:baseline;justify-content:space-between;padding-left:9px;min-width:0;overflow-wrap:anywhere}
-.sfrtdb .key{color:var(--acc3)}.sfrtdb .value{color:var(--text);text-align:right}
-</style><div class="sfrtdb"><nav aria-label="Semantic Fabric"></nav><div class="mid"><section class="viewer" hidden><div class="head"><h3></h3><select aria-label="RTDB view"><option value="bv">BV tree</option><option value="mid">MID tree</option></select><button class="close" type="button" aria-label="Close RTDB">×</button></div><p class="status"></p><div class="values" aria-label="Current RTDB values"></div></section></div><div class="work" aria-label="RTDB workspace"></div></div>`;
-const q=s=>panel.querySelector(s),layout=q(".sfrtdb"),viewer=q(".viewer"),list=q(".values"),status=q(".status"),view=q("select");
+.sfrtdb .leaf{display:flex;gap:5px;align-items:baseline;padding-left:9px;min-width:0;overflow-wrap:anywhere}
+.sfrtdb .leaf input,.sfrtdb summary input{width:13px;height:13px;margin:0 4px 0 0;accent-color:var(--acc3);vertical-align:middle}
+.sfrtdb .key{color:var(--acc3)}.sfrtdb .value{color:var(--text);text-align:right;margin-left:auto}
+.sfrtdb .chart{min-height:160px;flex:1;display:flex;flex-direction:column;border:1px solid var(--border);border-radius:8px;padding:8px;overflow:hidden}
+.sfrtdb .chart[hidden]{display:none}
+.sfrtdb .chart h3{margin:0 0 4px;font-size:1.05em}
+.sfrtdb .plot{flex:1;min-height:0;position:relative}.sfrtdb .chartbar{display:flex;gap:4px}
+</style><div class="sfrtdb"><nav aria-label="Semantic Fabric"></nav><div class="work"><p class="notice"></p><div class="panels"></div><section class="chart" hidden><h3>Chart</h3><div class="plot"></div><div class="chartbar"></div><p class="chartstatus status"></p></section></div></div>`;
+const q=s=>panel.querySelector(s),panels=q(".panels"),notice=q(".notice"),chart=q(".chart"),plot=q(".plot"),bar=q(".chartbar"),chartStatus=q(".chartstatus");
 const inventory=SF_TREE.createInventory(),canBrowse=r=>r.online&&!!r.target?.url&&["hermes","janus"].includes(r.target.mode)&&r.type!=="DRYAD";
-const tree=SF_TREE.create({host:q("nav"),actions:[{id:"rtdb",label:"Browse RTDB",when:canBrowse,handler:choose}]});
-const EE=IRIS_EE;
-let selected="",target=null,socket=null,context=null,generation=0,dirty=false,complete=false,signature="",scope="";
-function close(){
- generation++;const old=socket;socket=null;
- if(old){old.onopen=old.onmessage=old.onerror=old.onclose=null;old.close();}
- context=null;complete=false;dirty=false;viewer.hidden=true;layout.classList.remove("active");list.replaceChildren();status.textContent="";
+const canonical=url=>new URL(url).href;
+const EE=IRIS_EE,active=new Map(),AL=Object.create(null),sources=new Map(),selection=new Map();
+let currentKey="",scope="",signature="",nextId=0,chartDirty=false,inst=null,chartAdapter=null,engine=null,generation=0,minutes=60;
+const tree=SF_TREE.create({host:q("nav"),actions:[{id:"rtdb",label:"Open RTDB",when:canBrowse,handler:choose}]});
+const idFor=(p,mid)=>JSON.stringify([p.id,mid]),bindingFor=(id,key)=>JSON.stringify([id,key]);
+function selected(p,mid,key){return selection.has(bindingFor(idFor(p,mid),key));}
+function state(p,state){p.state=state;for(const listener of p.listeners)listener({kind:"state",state,url:p.url});}
+function clearSource(p){
+ for(const [id,source] of sources)if(source.panel===p){delete AL[id];sources.delete(id);}
+ for(const [key,b] of selection)if(b.panel===p)selection.delete(key);
+ chartDirty=true;
 }
-function choose(row){close();selected=row.key;target=row.target;refresh();open();}
-function open(){
- if(!target)return;close();
- const token=generation;context=OBS_RTDB_CONTEXT.create(()=>{dirty=true;});
- viewer.hidden=false;layout.classList.add("active");q("h3").textContent=target.name||target.id||target.cid;
- status.textContent="Connecting…";
+function close(p){
+ if(!active.has(p.url)||active.get(p.url)!==p)return;
+ active.delete(p.url);state(p,"disconnected");const old=p.socket;p.socket=null;
+ if(old){old.onopen=old.onmessage=old.onerror=old.onclose=null;old.close();}
+ clearSource(p);p.listeners.clear();p.context.clear();p.element.remove();
+ if(currentKey===p.key)currentKey=[...active.values()].at(-1)?.key||"";
+ chart.hidden=!active.size;notice.textContent="";refresh();
+}
+function choose(row){
+ const url=canonical(row.target.url),existing=active.get(url);
+ if(existing){currentKey=existing.key;existing.element.scrollIntoView({block:"nearest",inline:"nearest"});refresh();return;}
+ if(active.size>=3){notice.textContent="Three RTDBs open. Close one before opening another.";return;}
+ const element=document.createElement("section");element.className="viewer";
+ element.innerHTML='<div class="head"><h3></h3><select aria-label="RTDB view"><option value="bv">BV tree</option><option value="mid">MID tree</option></select><button class="close" type="button" aria-label="Close RTDB">×</button></div><div class="status"><label><input class="sparse" type="checkbox"> Sparse only</label> <span class="state"></span></div><div class="values" aria-label="Current RTDB values"></div>';
+ const p={id:++nextId,key:row.key,url,target:row.target,name:row.name,element,view:element.querySelector("select"),list:element.querySelector(".values"),status:element.querySelector(".state"),sparse:element.querySelector(".sparse"),listeners:new Set(),socket:null,state:"connecting",dirty:true,complete:false,receiving:false};
+ p.context=OBS_RTDB_CONTEXT.create((event,data)=>{
+  p.dirty=true;if(event==="obs.live.metric"&&data.kind==="bv"){
+   const id=idFor(p,data.mid);AL[id]=p.context.AL[data.mid];sources.set(id,{panel:p,mid:data.mid});
+   EE.emit("obs.sf.chart.metric",{kind:"bv",mid:id});
+  }
+ });
+ p.element.querySelector("h3").textContent=p.name;p.element.querySelector("h3").title=p.name;
+ p.element.querySelector(".close").onclick=()=>close(p);p.view.onchange=()=>{p.dirty=true;render(p);};
+ active.set(url,p);currentKey=p.key;panels.append(element);chart.hidden=false;chartDirty=true;notice.textContent="";
+ // History uses this same temporary socket, never the primary FFDB cache or a third device socket.
+ const shared={state:()=>({state:p.state,url}),send:data=>{if(p.socket?.readyState!==WebSocket.OPEN)return false;p.socket.send(data);return true;},subscribe:fn=>{p.listeners.add(fn);return()=>p.listeners.delete(fn);}};
+ p.shared=shared;
+ p.history=CORE_FFDB_TRANSPORT.create(url,{shared,streamPut:false});
+ p.sparse.onchange=()=>{
+  if(p.state!=="connected"){p.sparse.checked=false;return;}
+  clearSource(p);p.context.clear();p.complete=false;p.receiving=false;
+  p.status.textContent="Waiting for snapshot";
+  shared.send(JSON.stringify({event:"rtdb.reload",scope:p.sparse.checked?"sparse":"current"}));
+ };
+ p.status.textContent="Connecting…";
  try{
-  socket=new WebSocket(target.url,"nexus-protocol");
-  const current=socket;
-  const post=(kind,fields={})=>EE.emit("obs.sf.rtdb.packet",{kind,token,current,...fields});
-  current.onopen=()=>post("open");
-  current.onmessage=e=>{if(typeof e.data==="string")post("message",{raw:e.data});};
-  current.onclose=()=>post("close");
-  current.onerror=()=>post("error");
- }catch(e){status.textContent=String(e);}
+  const socket=p.socket=new WebSocket(url,"nexus-protocol");socket.binaryType="arraybuffer";
+  const post=(kind,fields={})=>EE.emit("obs.sf.rtdb.packet",{kind,p,socket,...fields});
+  socket.onopen=()=>post("open");socket.onmessage=e=>post("message",{data:e.data});
+  socket.onclose=()=>post("close");socket.onerror=()=>post("error");
+ }catch(e){p.status.textContent=String(e);state(p,"disconnected");}
+ refresh();
 }
 EE.on("obs.sf.rtdb.packet",e=>{
- if(e.token!==generation||e.current!==socket||!context)return;
- if(e.kind==="open"){
-  socket.send(JSON.stringify({event:"rtdb.reload",scope:"current"}));
-  status.textContent="Connected · waiting for snapshot";
- }else if(e.kind==="message"){
-  let m;try{m=JSON.parse(e.raw);}catch(_){return;}
-  if(m.event==="rtdb.snapshot.begin"){context.clear();complete=false;status.textContent="Receiving current values…";}
-  else if(m.event==="rtdb.snapshot.end"){complete=true;status.textContent="Live · current values only";dirty=true;}
-  else if(m.event==="rtdb.error"){status.textContent=m.error||"RTDB unavailable";}
-  else if(m.event==="metric"){
-   context.receive({kind:"message",message:m});
-   if(!complete)status.textContent="Live · snapshot unconfirmed";
-  }
- }else if(e.kind==="close"||e.kind==="error"){status.textContent="Connection closed or unavailable";const old=socket;socket=null;old.onopen=old.onmessage=old.onerror=old.onclose=null;old.close();context=null;list.replaceChildren();}
+ const p=e.p;if(active.get(p.url)!==p||e.socket!==p.socket)return;
+ if(e.kind==="open"){state(p,"connected");p.socket.send(JSON.stringify({event:"rtdb.reload",scope:"current"}));p.status.textContent="Waiting for snapshot";}
+ else if(e.kind==="message"){
+  for(const listener of p.listeners)listener({kind:"message",url:p.url,data:e.data});
+  if(typeof e.data!=="string")return;
+  let m;try{m=JSON.parse(e.data);}catch(_){return;}
+  if(m.event==="rtdb.snapshot.begin"){clearSource(p);p.context.clear();p.complete=false;p.receiving=true;p.status.textContent="Receiving current values…";}
+  else if(m.event==="rtdb.snapshot.end"){p.complete=true;p.receiving=false;p.status.textContent=p.sparse.checked?"Live · sparse values":"Live · current values";p.dirty=true;}
+  else if(m.event==="rtdb.error")p.status.textContent=m.error||"RTDB unavailable";
+  else if(m.event==="metric"){if(p.sparse.checked&&!p.receiving&&!p.complete){p.status.textContent="Sparse filter unconfirmed";return;}p.context.receive({kind:"message",message:m});if(!p.complete)p.status.textContent="Live · snapshot unconfirmed";}
+ }else if(e.kind==="close"||e.kind==="error"){
+  state(p,"disconnected");const old=p.socket;p.socket=null;old.onopen=old.onmessage=old.onerror=old.onclose=null;old.close();
+  clearSource(p);p.context.clear();p.status.textContent="Connection unavailable";
+ }
 },null);
-function leaf(key,value,unit){const row=document.createElement("div");row.className="leaf";const k=document.createElement("span");k.className="key";k.textContent=key;const v=document.createElement("span");v.className="value";v.textContent=(value===undefined?"—":JSON.stringify(value))+(unit?" "+unit:"");row.append(k,v);return row;}
-function render(){
- if(!context||!dirty)return;dirty=false;
- const opened=new Set([...list.querySelectorAll("details[open]")].map(d=>d.dataset.key));
- const seen=new Set([...list.querySelectorAll("details")].map(d=>d.dataset.key));
- const fragment=document.createDocumentFragment(),AL=context.AL;
+function toggle(p,mid,key,checked){
+ const id=idFor(p,mid),b=bindingFor(id,key);
+ if(checked)selection.set(b,{mid:id,key,panel:p});else selection.delete(b);
+ chartDirty=true;p.dirty=true;
+}
+function checkbox(p,mid,key){
+ const check=document.createElement("input");check.type="checkbox";check.checked=selected(p,mid,key);
+ check.setAttribute("aria-label","Plot "+mid+(key==="value"?"":"."+key));
+ check.onclick=e=>e.stopPropagation();check.onchange=()=>toggle(p,mid,key,check.checked);
+ return check;
+}
+function leaf(parent,name,v,unit,p,mid,key){
+ const row=document.createElement("div");row.className="leaf";
+ if(Number.isFinite(v)&&mid!==undefined)row.append(checkbox(p,mid,key));
+ const k=document.createElement("span");k.className="key";k.textContent=name;
+ const text=document.createElement("span");text.className="value";text.textContent=(v===undefined?"—":JSON.stringify(v))+(unit?" "+unit:"");
+ row.append(k,text);parent.append(row);
+}
+function render(p){
+ if(!p.dirty)return;p.dirty=false;
+ const list=p.list,opened=new Set([...list.querySelectorAll("details[open]")].map(d=>d.dataset.key)),seen=new Set([...list.querySelectorAll("details")].map(d=>d.dataset.key));
+ const fragment=document.createDocumentFragment(),db=p.context.AL;
  function folder(key,label,parent,defaultOpen=false){const d=document.createElement("details");d.dataset.key=key;d.open=seen.has(key)?opened.has(key):defaultOpen;const s=document.createElement("summary");s.textContent=label;d.append(s);parent.append(d);return d;}
- function value(parent,name,v,unit,key){
+ function value(parent,name,v,unit,path,mid,key){
   if(v!==null&&typeof v==="object"&&!Array.isArray(v)){
-   const d=folder(key,name,parent);for(const [k,x] of Object.entries(v))value(d,k,x,undefined,key+"/"+k);
-  }else if(Array.isArray(v)){const d=folder(key,name+" ["+v.length+"]",parent);v.forEach((x,i)=>value(d,String(i),x,undefined,key+"/"+i));}
-  else parent.append(leaf(name,v,unit));
+   const d=folder(path,name,parent);
+   if(mid!==undefined&&["series","mission"].includes(v.form)&&Array.isArray(v.values)){
+    d.querySelector("summary").prepend(checkbox(p,mid,"series"));
+    leaf(d,"Samples",v.values.length,unit,p);return;
+   }
+   for(const [k,x] of Object.entries(v))value(d,k,x,undefined,path+"/"+k,mid,key==="value"?k:undefined);
+  }else if(Array.isArray(v)){const d=folder(path,name+" ["+v.length+"]",parent);v.forEach((x,i)=>value(d,String(i),x,undefined,path+"/"+i));}
+  else leaf(parent,name,v,unit,p,key===undefined?undefined:mid,key);
  }
  const shown=new Set();
- if(view.value==="bv"){
-  for(const g of Object.values(context.groups).sort((a,b)=>a.mid.localeCompare(b.mid))){
-   const d=folder("group/"+g.mid,g.mid+" ("+g.members.length+")",fragment,true);
-   for(const name of g.members){const b=AL[name];if(b?.kind==="bv"){value(d,name,b.value,b.unit,"bv/"+name);shown.add(name);}}
-  }
+ if(p.view.value==="bv")for(const g of Object.values(p.context.groups).sort((a,b)=>a.mid.localeCompare(b.mid))){
+  const d=folder("group/"+g.mid,g.mid+" ("+g.members.length+")",fragment,true);
+  for(const mid of g.members){const b=db[mid];if(b?.kind==="bv"){value(d,mid,b.value,b.unit,"bv/"+mid,mid,"value");shown.add(mid);}}
  }
- for(const d of Object.values(AL).sort((a,b)=>a.mid.localeCompare(b.mid))){
-  if(view.value==="bv"&&d.kind==="bv"&&!shown.has(d.mid))value(fragment,d.mid,d.value,d.unit,"bv/"+d.mid);
-  if(view.value==="mid"&&d.kind==="mid"){const f=folder("mid/"+d.mid,d.mid+" ("+d.keys.length+")",fragment,true);for(const k of d.keys)value(f,k,d[k],undefined,"mid/"+d.mid+"/"+k);}
-  if(view.value==="mid"&&d.kind==="bv"&&d.native_bv)value(fragment,d.mid,d.value,d.unit,"bv/"+d.mid);
+ for(const d of Object.values(db).sort((a,b)=>a.mid.localeCompare(b.mid))){
+  if(p.view.value==="bv"&&d.kind==="bv"&&!shown.has(d.mid))value(fragment,d.mid,d.value,d.unit,"bv/"+d.mid,d.mid,"value");
+  if(p.view.value==="mid"&&d.kind==="mid"){const f=folder("mid/"+d.mid,d.mid+" ("+d.keys.length+")",fragment,true);for(const k of d.keys)value(f,k,d[k],undefined,"mid/"+d.mid+"/"+k,k,"value");}
+  if(p.view.value==="mid"&&d.kind==="bv"&&d.native_bv)value(fragment,d.mid,d.value,d.unit,"bv/"+d.mid,d.mid,"value");
  }
  list.replaceChildren(fragment);
 }
-EE.every("obs.sf.rtdb.render",250,render,null);
+function rebuildChart(){
+ if(!chartDirty)return;
+ if(!window.NX?.createChartV10||!window.NX?.createChartEngine||!window.NX?.defaultChart||!window.Plotly)return;
+ chartDirty=false;const token=++generation;
+ if(inst){minutes=inst.viewMins/60000;inst.destroy();inst=null;}plot.replaceChildren();bar.replaceChildren();
+ if(!selection.size){chartStatus.textContent="Select metrics from any open RTDB";return;}
+ if(!chartAdapter){
+  const events={on:(name,fn)=>EE.on(name==="obs.live.metric"?"obs.sf.chart.metric":"obs.sf.chart.reset",fn),off:(name,fn)=>EE.off(name==="obs.live.metric"?"obs.sf.chart.metric":"obs.sf.chart.reset",fn)};
+  chartAdapter=NX.createChartV10({AL,EE:events,label:id=>{const s=sources.get(id);return s?s.panel.name+"/"+s.mid:id;},
+   history:id=>{const s=sources.get(id);if(!s)throw Error("RTDB closed");return s.panel.history.get("/RTDB/"+s.mid);}});
+  engine=NX.createChartEngine(chartAdapter);
+ }
+ const bindings=[...selection.values()].map(({mid,key})=>({mid,key}));
+ try{
+  const desc=NX.defaultChart(bindings,chartAdapter,engine);if(!desc)throw Error("No numeric series selected");
+  const div=document.createElement("div");div.style.cssText="width:100%;height:100%";plot.append(div);chartStatus.textContent="";
+  inst=engine.create({div,barDiv:bar,desc,hideExtraButtons:true,onlog:m=>{if(token===generation)chartStatus.textContent=String(m);}});
+  inst.viewMins=minutes*60000;
+ }catch(e){chartStatus.textContent=e.message||String(e);}
+}
+new ResizeObserver(()=>{if(inst?.alive&&inst.div.isConnected&&plot.clientWidth&&plot.clientHeight)try{Plotly.Plots.resize(inst.div);}catch{}}).observe(plot);
+EE.every("obs.sf.rtdb.render",250,()=>{for(const p of active.values())render(p);rebuildChart();},null);
 function refresh(){
  const s=inventory();
- if(scope!==s.rootURL){scope=s.rootURL;close();selected="";target=null;layout.classList.remove("active");}
- if(selected&&!s.rows.some(r=>r.key===selected&&canBrowse(r)&&r.target.url===target?.url)){close();selected="";target=null;layout.classList.remove("active");}
- const next=JSON.stringify(s.rows.map(r=>[r.key,r.name,r.parentKey,r.online,r.target?.url,selected]));
- if(next!==signature){signature=next;tree.render(s.rows,selected);}
+ if(scope!==s.rootURL){scope=s.rootURL;for(const p of [...active.values()])close(p);}
+ for(const p of [...active.values()])if(!s.rows.some(r=>r.key===p.key&&canBrowse(r)&&canonical(r.target.url)===p.url))close(p);
+ const next=JSON.stringify(s.rows.map(r=>[r.key,r.name,r.parentKey,r.online,r.target?.url,currentKey]));
+ if(next!==signature){signature=next;tree.render(s.rows,currentKey);}
 }
-q(".close").onclick=()=>{close();selected="";target=null;refresh();};view.onchange=()=>{dirty=true;render();};
+globalThis.OBS_SF_RTDB_CONNECTIONS=Object.freeze({get:url=>active.get(canonical(url))?.shared||null});
 CORE_CONNECTION.subscribe(refresh);refresh();
-window.addEventListener("pagehide",close,{once:true});
+window.addEventListener("pagehide",()=>{for(const p of [...active.values()])close(p);inst?.destroy();},{once:true});
 })();

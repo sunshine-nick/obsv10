@@ -3,11 +3,11 @@
 
 ;(function(){
   const NX = (window.NX = window.NX || {});
-  const V10=NX.chartV10, AL=V10.AL, EE=V10.EE, DB1=V10.db;
-  NX.ChartGen3 = NX.ChartGen3 || {};
+  const shared=NX.ChartGen3||{registry:{},_nextId:1};
+  NX.createChartEngine=function(V10){
+  const AL=V10.AL, EE=V10.EE;
+  const api={registry:shared.registry};
 
-  NX.ChartGen3.registry = NX.ChartGen3.registry || {};
-  NX.ChartGen3._nextId = NX.ChartGen3._nextId || 1;
 
   const isObj = (x) => x && typeof x === "object" && !Array.isArray(x);
   const isNum = (x) => Number.isFinite(Number(x));
@@ -168,7 +168,7 @@
   }
 
   // One descriptor: standard Plotly groups and OBS bindings at the top level.
-  NX.ChartGen3.composeDescriptor = function(desc) {
+  api.composeDescriptor = function(desc) {
     const data = (Array.isArray(desc.series) ? desc.series : []).map(s => {
       const trace = clone(s.plotly) || {};
       trace.type = trace.type || "scatter";
@@ -394,7 +394,7 @@
     }
   }
 
-  NX.ChartGen3.create = function(opt){
+  api.create = function(opt){
     opt = opt || {};
     const div = opt.div;
     const barDiv = opt.barDiv || null;
@@ -420,10 +420,10 @@
       _unsub: [],
       _bf_ylim: Object.create(null),
       _barEl: null,
-      id: "cg3_" + (NX.ChartGen3._nextId++),
+      id: "cg3_" + (shared._nextId++),
       title: (desc && desc.title) ? String(desc.title) : "",
       _register: function(){
-        NX.ChartGen3.registry[this.id] = {
+        shared.registry[this.id] = {
           id: this.id,
           title: this.title || this.id,
           desc_id: (this.desc && this.desc._id) ? this.desc._id : "",
@@ -431,7 +431,7 @@
         };
       },
       _unregister: function(){
-        if (NX.ChartGen3.registry[this.id]) delete NX.ChartGen3.registry[this.id];
+        if (shared.registry[this.id]) delete shared.registry[this.id];
       },
       rescale: function(mins){
         if (!this.alive||this.chartKind!=='timeseries') return;
@@ -516,5 +516,9 @@
     return inst;
   };
 
+  return api;
+  };
+  NX.ChartGen3=NX.createChartEngine(NX.chartV10);
+  Object.defineProperty(NX.ChartGen3,"_nextId",{get:()=>shared._nextId,set:v=>{shared._nextId=v;}});
 })();
 

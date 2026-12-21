@@ -6,7 +6,7 @@
   const mode=['JANUS','S3'].includes(String(target.type).toUpperCase())?'janus':'hermes';
   return CORE_FFDB.open(target.url,mode,OBS_WS);
  }
- const AL=OBS_LIVE_RTDB.AL,EE=IRIS_EE;
+ NX.createChartV10=function({AL,EE,history,db,label}){
  function keys(mid){
   const d=AL[mid];if(!d||d.kind!=='bv')return [];
   if(['series','mission'].includes(d.form)||['series','mission'].includes(d.value?.form))return ['series'];
@@ -46,6 +46,7 @@
  function axisDefaults(mid){
   return AL[mid]?.unit==='EUR/kWh'?{autoRange:false,min:-0.25,max:1.5,dtick:0.25}:{autoRange:true,min:0,max:100,dtick:null};
  }
- NX.chartV10={AL,EE,keys,value,seriesData,timebase,bvType,chartMode,axisDefaults,historyRows,history:async(mid,keys)=>historyRows(await client().get('/RTDB/'+mid),keys),
- db:{list:prefix=>client().list(prefix),get:id=>client().get(id),put:async(id,doc)=>{await client().put(id,doc);return doc;}}};
+ return {AL,EE,keys,value,seriesData,timebase,bvType,chartMode,axisDefaults,historyRows,label,history:async(mid,keys)=>historyRows(await history(mid),keys),db};
+ };
+ NX.chartV10=NX.createChartV10({AL:OBS_LIVE_RTDB.AL,EE:IRIS_EE,history:mid=>client().get('/RTDB/'+mid),db:{list:prefix=>client().list(prefix),get:id=>client().get(id),put:async(id,doc)=>{await client().put(id,doc);return doc;}}});
 })();

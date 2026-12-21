@@ -2,8 +2,8 @@
 (function(){
  const NX=window.NX=window.NX||{};
  const colors=["#ff7f0e","#17becf","#2ebd59","#e377c2","#bcbd22"];
- NX.defaultChart=function(bindings){
-  const V10=NX.chartV10,engine=NX.ChartGen3;
+ NX.defaultChart=function(bindings,V10=NX.chartV10,engine=NX.ChartGen3){
+  const label=mid=>V10.label?.(mid)||mid;
   const groups=new Map();
   for(const {mid,key} of bindings){
    if(!V10.keys(mid).includes(key))continue;
@@ -23,14 +23,14 @@
     const y=i===0?"y":"y"+(i+1), side=i%2?"right":"left", color=colors[series.length%colors.length];
     const axis={side,anchor:"free",position:side==="right"?1:0,shift:i<2?0:side==="right"?50:-50,
       autorange:true,visible:true,showgrid:i===0,gridcolor:"#263448",showline:true,linewidth:1,
-      linecolor:color,tickcolor:color,tickfont:{color},title:{text:mode==='mission'&&unit?unit:mid+(V10.AL[mid]?.unit?" ("+V10.AL[mid].unit+")":""),font:{color}}};
+      linecolor:color,tickcolor:color,tickfont:{color},title:{text:mode==='mission'&&unit?unit:label(mid)+(V10.AL[mid]?.unit?" ("+V10.AL[mid].unit+")":""),font:{color}}};
     // Temporary unit-based quick-look defaults until named Y-axis assignments.
     const defaults=V10.axisDefaults(mid);
     if(!defaults.autoRange){axis.autorange=false;axis.range=[defaults.min,defaults.max];if(defaults.dtick>0)axis.dtick=defaults.dtick;}
     if(i)axis.overlaying="y";
     if(!existing)axes[i===0?"yaxis":"yaxis"+(i+1)]=axis;
     keysFor(mid).forEach(key=>{
-      series.push({mid,key,y,timebase:V10.timebase(mid),plotly:{type:"scatter",mode:"lines",name:key==="value"||isLR(mid)?mid:mid+"."+key,line:{color:colors[series.length%colors.length],width:2.5,dash:"solid"},fill:"none",opacity:1}});
+      series.push({mid,key,y,timebase:V10.timebase(mid),plotly:{type:"scatter",mode:"lines",name:key==="value"||isLR(mid)?label(mid):label(mid)+"."+key,line:{color:colors[series.length%colors.length],width:2.5,dash:"solid"},fill:"none",opacity:1}});
     });
   });
   const css=getComputedStyle(document.documentElement);
