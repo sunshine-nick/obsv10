@@ -85,7 +85,7 @@ async function toggleJosh(){
   await ensureJosh();
   if(g!==generation||r!==readGeneration||!ready||!loaded||!hasText||busy)return;
   // Read the latest text after lazy-loading, including unsaved edits.
-  const value=plain.value;let mode="preview";
+  const value=plain.value;let mode="form";
   try{JSON.parse(value);}catch(_){mode="code";}
   host.hidden=false;
   try{

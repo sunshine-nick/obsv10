@@ -49,6 +49,7 @@
  await require("./tabs/configuration.tab.js");
  await require("./vendor/loadJosh.js");
  await require("./tabs/sf-ffdb.tab.js");
+ await require("./tabs/sf-rtdb.tab.js");
  await require("./tabs/devcon/chart.panel.js");
  await require("./tabs/console.tab.js");
  await require("./tabs/chartgen3/chartgen3.tab.js");

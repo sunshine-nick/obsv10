@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
+let ingest;const events=[],sent=[];
+const sandbox={console,IRIS_EE:{emit:(...v)=>events.push(v)},OBS_WS:{subscribe:f=>ingest=f,send:v=>sent.push(JSON.parse(v))}};
+vm.createContext(sandbox);vm.runInContext(fs.readFileSync(path.join(__dirname,'../core/live-rtdb.browser.js'),'utf8'),sandbox);
+const temp=sandbox.OBS_RTDB_CONTEXT.create();
+const message=(val,ts)=>({kind:'message',message:{event:'metric',cid:'ABC123',metrics:{mid:'temp',ts,unit:'C',value:val}}});
+ingest({kind:'state',state:'connected'});assert.equal(sent[0].event,'rtdb.reload');
+ingest(message(21,1000));temp.receive(message(17,1000));
+assert.equal(sandbox.OBS_LIVE_RTDB.AL.temp.value,21);
+assert.equal(temp.AL.temp.value,17);
+const n=events.length;temp.receive(message(18,2000));assert.equal(events.length,n);
+temp.clear();assert.equal(temp.AL.temp,undefined);assert.equal(sandbox.OBS_LIVE_RTDB.AL.temp.value,21);
+console.log('PASS: independent primary and temporary RTDB contexts');

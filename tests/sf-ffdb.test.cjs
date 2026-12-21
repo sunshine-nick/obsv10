@@ -73,13 +73,13 @@ const edit=v=>{if(q(".plain").hidden)josh.edit(v);else{q(".plain").value=v;q(".p
  assert.match(value(),/Janus/);
  assert(!q(".plain").hidden&&q(".json").hidden,"simple editor by default");
  assert.equal(joshLoads,0,"JOSH loaded only on demand");
- await q(".josh-toggle").onclick();assert.equal(josh.options.mode,"preview");
+ await q(".josh-toggle").onclick();assert.equal(josh.options.mode,"form");
  await q(".josh-toggle").onclick();
  assert.equal(value(),JSON.stringify({_id:"/CORE/ID",name:"Janus"},null,2));
  assert(q(".save").disabled,"formatting alone does not make document dirty");
  edit(JSON.stringify({_id:"/CORE/ID",name:"Janus edited"}));
  await q(".josh-toggle").onclick();assert(q(".plain").hidden&&!q(".json").hidden);
- assert.equal(josh.options.mode,"preview");
+ assert.equal(josh.options.mode,"form");
  assert.deepEqual(Array.from(josh.options.modes),["tree","form","view","code","text","preview"]);
  assert.match(value(),/Janus edited/);assert(!q(".save").disabled,"dirty edits retained in JOSH");
  edit(JSON.stringify({_id:"/CORE/ID",name:"Janus JOSH"}));

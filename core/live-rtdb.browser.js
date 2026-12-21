@@ -1,11 +1,12 @@
 // MID and BV coexist during V10 migration. Latest values only.
 (function(){
 'use strict';
-const AL=Object.create(null),groups=Object.create(null), EE=IRIS_EE;
+function createContext(notify=()=>{}){
+const AL=Object.create(null),groups=Object.create(null);
 const BV=new Proxy(Object.create(null),{get(_,name){const d=AL[name];return d?.kind==='bv'?d.value:undefined;}});
-function clear(){for(const key of Object.keys(AL))delete AL[key];for(const key of Object.keys(groups))delete groups[key];EE.emit('obs.live.reset');}
+function clear(){for(const key of Object.keys(AL))delete AL[key];for(const key of Object.keys(groups))delete groups[key];notify('obs.live.reset');}
 function receive(e){
- if(e.kind==='state'){if(['connecting','disconnected','retrying'].includes(e.state))clear();else if(e.state==='connected')OBS_WS.send(JSON.stringify({event:'rtdb.reload'}));return;}
+ if(e.kind==='state'){if(['connecting','disconnected','retrying'].includes(e.state))clear();return;}
  const msg=e.message,m=msg?.metrics;
  if(e.kind!=='message'||msg?.event!=='metric'||!m||typeof m.mid!=='string'||!m.mid||!msg.cid||!Number.isFinite(m.ts))return;
  const cid=String(msg.cid);
@@ -15,7 +16,7 @@ function receive(e){
   const old=groups[m.mid];
   if(old&&(old.cid!==cid||m.ts<=old.last_ts))return;
   groups[m.mid]={mid:m.mid,cid,members:m.members.slice(),last_ts:m.ts};
-  if(!old||JSON.stringify(old.members)!==JSON.stringify(m.members))EE.emit('obs.live.groups');
+  if(!old||JSON.stringify(old.members)!==JSON.stringify(m.members))notify('obs.live.groups');
   return;
  }
  // Legacy experimental BV envelopes are not the unified metric format.
@@ -45,11 +46,12 @@ function receive(e){
   b.reload=m.reload===true;
   if(!scalar)for(const k of attrs)if(!Object.hasOwn(b,k))Object.defineProperty(b,k,{configurable:true,get(){return b.value?.[k];}});
   b.ts=m.ts;b.last_ts=m.ts;b.mcount++;
-  EE.emit('obs.live.metric',{mid:key,kind:'bv'});
+  notify('obs.live.metric',{mid:key,kind:'bv'});
   return;
  }
  let d=AL[key];
  if(d&&(d.kind!=='mid'||d.cid!==cid)){console.warn('RTDB MID collision',key);return;}
+ if(d&&m.ts<=d.last_ts)return;
  if(!d)d=AL[key]={kind:'mid',mid:m.mid,cid,name:msg.name||m.mid,keys:[],mcount:0};
  for(const [k,v] of Object.entries(m)){
   if(['mid','type','ts','ctype','did','__proto__','constructor','prototype','kind','keys','cid','name','mcount','last_ts','view_live_only','view_units'].includes(k))continue;
@@ -59,11 +61,18 @@ function receive(e){
   if(b&&(b.kind!=='bv'||b.native_bv||b.cid!==cid||b.source_mid!==m.mid)){console.warn('RTDB BV collision',k);continue;}
   if(!b)b=AL[k]={kind:'bv',name:k,mid:k,cid,source_mid:m.mid,keys:['value'],mcount:0};
   b.value=v;b.ts=m.ts;b.last_ts=m.ts;b.mcount++;
-  EE.emit('obs.live.metric',{mid:k,kind:'bv'});
+  notify('obs.live.metric',{mid:k,kind:'bv'});
  }
  d.ts=m.ts;d.last_ts=m.ts;d.mtype=m.type;d.mcount++;
- EE.emit('obs.live.metric',{mid:key,kind:'mid'});
+ notify('obs.live.metric',{mid:key,kind:'mid'});
 }
-globalThis.OBS_LIVE_RTDB={AL,BV,groups};globalThis.BV=BV;
-OBS_WS.subscribe(receive);
+return {AL,BV,groups,clear,receive};
+}
+globalThis.OBS_RTDB_CONTEXT=Object.freeze({create:createContext});
+const primary=createContext((event,payload)=>IRIS_EE.emit(event,payload));
+globalThis.OBS_LIVE_RTDB={AL:primary.AL,BV:primary.BV,groups:primary.groups};globalThis.BV=primary.BV;
+OBS_WS.subscribe(e=>{
+ primary.receive(e);
+ if(e.kind==='state'&&e.state==='connected')OBS_WS.send(JSON.stringify({event:'rtdb.reload'}));
+});
 })();
