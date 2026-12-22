@@ -1,6 +1,28 @@
 // MID and BV coexist during V10 migration. Latest values only.
 (function(){
 'use strict';
+// Shared legacy channel unit dictionary. Explicit BV units take precedence.
+const units = Object.freeze({
+    temp:'deg C', temp1:'deg C', temp2:'deg C', DP:'deg C', latemp:'deg C',
+    lmxtemp:'deg C', lmntemp:'deg C', datemp:'deg C', dmxtemp:'deg C',
+    dmntemp:'deg C', lmxtdif:'deg C', dmntdif:'deg C', tref:'deg C',
+    mae:'deg C', rms:'deg C', acorr:'deg C', bcorr:'deg C', ctdiff:'deg C',
+    tdiff:'deg C', mv1:'mV', mv2:'mV', gr1ch1:'ohm', gr2ch1:'ohm', gr3ch1:'ohm',
+    gr1ch2:'ohm', gr2ch2:'ohm', gr3ch2:'ohm', rdiff:'ohm', aoff:'ohm', boff:'ohm',
+    res1:'ohm', res2:'ohm', rvcalc:'%', larv:'%', darv:'%', lmxrv:'%',
+    dmxrv:'%', lmnrv:'%', dmnrv:'%', href:'%', humi:'%', rh:'%', co2:'ppm',
+    pres:'hPa', press:'hPa', apres:'hPa', ts:'ms', vpd:'kPa', svpd:'kPa', svpw:'kPa', lavpd:'kPa',
+    davpd:'kPa', lmxvpd:'kPa', dmxvpd:'kPa', lmnvpd:'kPa', dmnvpd:'kPa',
+    vref:'kPa', vp:'kPa', ah:'g/m3', vpd2:'g/m3', lstart:'dec hr', dstart:'dec hr'
+  });
+function channelUnit(name,explicit){
+ if(typeof explicit==='string'&&explicit.trim())return explicit.trim();
+ if(typeof name!=='string')return '';
+ const key=name.replace(/-\d+$/,'');
+ const indexed=/^(temp|humi|pres)\d+$/.exec(key);
+ return indexed?units[indexed[1]]:Object.hasOwn(units,key)?units[key]:'';
+}
+
 function createContext(notify=()=>{}){
 const AL=Object.create(null),groups=Object.create(null);
 const BV=new Proxy(Object.create(null),{get(_,name){const d=AL[name];return d?.kind==='bv'?d.value:undefined;}});
@@ -60,6 +82,7 @@ function receive(e){
   let b=AL[k];
   if(b&&(b.kind!=='bv'||b.native_bv||b.cid!==cid||b.source_mid!==m.mid)){console.warn('RTDB BV collision',k);continue;}
   if(!b)b=AL[k]={kind:'bv',name:k,mid:k,cid,source_mid:m.mid,keys:['value'],mcount:0};
+  b.unit=channelUnit(k,msg.channel_meta?.[k]?.unit||b.unit);
   b.value=v;b.ts=m.ts;b.last_ts=m.ts;b.mcount++;
   notify('obs.live.metric',{mid:k,kind:'bv'});
  }
@@ -68,7 +91,7 @@ function receive(e){
 }
 return {AL,BV,groups,clear,receive};
 }
-globalThis.OBS_RTDB_CONTEXT=Object.freeze({create:createContext});
+globalThis.OBS_RTDB_CONTEXT=Object.freeze({create:createContext,unitFor:channelUnit});
 const primary=createContext((event,payload)=>IRIS_EE.emit(event,payload));
 globalThis.OBS_LIVE_RTDB={AL:primary.AL,BV:primary.BV,groups:primary.groups};globalThis.BV=primary.BV;
 OBS_WS.subscribe(e=>{

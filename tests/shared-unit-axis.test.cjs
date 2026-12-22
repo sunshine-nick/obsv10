@@ -1,0 +1,24 @@
+const assert=require("node:assert/strict"),vm=require("node:vm"),fs=require("node:fs"),path=require("node:path");
+const context={console,IRIS_EE:{emit(){}},OBS_WS:{subscribe(){},send(){}},document:{documentElement:{}},getComputedStyle:()=>({getPropertyValue:()=>"15"})};context.window=context;vm.createContext(context);
+for(const f of ["core/live-rtdb.browser.js","tabs/chartgen3/chartgen3.v10.js","tabs/chartgen3/default-chart.js"])
+ vm.runInContext(fs.readFileSync(path.join(__dirname,"..",f),"utf8"),context);
+const db=context.OBS_RTDB_CONTEXT.create();
+const receive=metrics=>db.receive({kind:"message",message:{event:"metric",cid:"TEST",metrics}});
+receive({mid:"d0",type:"dryad",ts:1000,temp0:18,temp1:19,temp3:15,temp4:16,temp20:22,humi0:63,pres0:1007});
+receive({mid:"room",ts:1000,unit:"°C",value:20});
+receive({mid:"price",ts:1000,unit:"EUR/kWh",value:0.34});
+receive({mid:"power",ts:1000,unit:"kW",value:1});
+assert.equal(db.AL.temp0.unit,"deg C");assert.equal(db.AL.temp20.unit,"deg C");assert.equal(db.AL.pres0.unit,"hPa");assert.equal(db.AL.humi0.unit,"%");
+const adapter=context.NX.createChartV10({AL:db.AL,EE:{},history:async()=>{}});
+const chart=(...mids)=>context.NX.defaultChart(mids.map(mid=>({mid,key:"value"})),adapter,{composeDescriptor:d=>d});
+const heat=chart("temp0","temp1","temp3","temp4","temp20","room");
+assert.equal(heat.layout.yaxis.title.text,"°C");assert.equal(heat.layout.yaxis2,undefined);
+assert.equal(heat.series.length,6);assert.ok(heat.series.every(s=>s.y==="y"));
+const mixed=chart("temp0","temp3","humi0","pres0","room");
+assert.equal(mixed.layout.yaxis2.title.text,"%");assert.equal(mixed.layout.yaxis3.title.text,"hPa");
+assert.equal(mixed.layout.yaxis2.side,"right");assert.equal(mixed.layout.yaxis3.side,"right");
+assert.equal(mixed.layout.yaxis4,undefined);
+assert.throws(()=>chart("temp0","humi0","pres0","price","power"),/four distinct/);
+receive({mid:"unknown",type:"device",ts:1000,x0:1,x1:2});
+assert.equal(chart("x0","x1").series[1].y,"y2");
+console.log("PASS: indexed Dryad units, shared temperature scale, distinct engineering axes and unknown-unit isolation");

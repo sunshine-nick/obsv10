@@ -142,20 +142,6 @@
   const isBranch = value => value !== null && typeof value === 'object';
   const keysOf = value => Array.isArray(value) ?
     Array.from({ length:value.length }, (_, index) => String(index)) : Object.keys(value);
-  // Unit names moved from the V8 lookup previously retained in index.js.
-  const units = Object.freeze({
-    temp:'deg C', temp1:'deg C', temp2:'deg C', DP:'deg C', latemp:'deg C',
-    lmxtemp:'deg C', lmntemp:'deg C', datemp:'deg C', dmxtemp:'deg C',
-    dmntemp:'deg C', lmxtdif:'deg C', dmntdif:'deg C', tref:'deg C',
-    mae:'deg C', rms:'deg C', acorr:'deg C', bcorr:'deg C', ctdiff:'deg C',
-    tdiff:'deg C', mv1:'mV', mv2:'mV', gr1ch1:'ohm', gr2ch1:'ohm', gr3ch1:'ohm',
-    gr1ch2:'ohm', gr2ch2:'ohm', gr3ch2:'ohm', rdiff:'ohm', aoff:'ohm', boff:'ohm',
-    res1:'ohm', res2:'ohm', rvcalc:'%', larv:'%', darv:'%', lmxrv:'%',
-    dmxrv:'%', lmnrv:'%', dmnrv:'%', href:'%', humi:'%', rh:'%', co2:'ppm',
-    press:'hPa', apres:'hPa', ts:'ms', vpd:'kPa', svpd:'kPa', svpw:'kPa', lavpd:'kPa',
-    davpd:'kPa', lmxvpd:'kPa', dmxvpd:'kPa', lmnvpd:'kPa', dmnvpd:'kPa',
-    vref:'kPa', vp:'kPa', ah:'g/m3', vpd2:'g/m3', lstart:'dec hr', dstart:'dec hr'
-  });
   const visibleKeys = node => {
     const value = node.read();
     if (node.document && value.view_live_only) {
@@ -176,7 +162,7 @@
     if(doc?.semantic)return typeof value==='number'?doc.unit:'';
     const metric = node.key === 'ts' || doc?.keys?.includes(node.key);
     return doc?.view_units && metric && typeof value === 'number' ?
-      units[node.key] || '' : '';
+      OBS_RTDB_CONTEXT.unitFor(node.key) : '';
   };
 
   function makeNode(key, read, owner = null, isDocument = false) {
@@ -296,7 +282,7 @@
       check.setAttribute('aria-label','Plot all '+mid+' series');
       check.onchange=()=>updateSelection(mid,check.checked?numericKeys(mid):[]);
       const read=()=>OBS_LIVE_RTDB.AL[mid]?.value;
-      const owner={get unit(){return OBS_LIVE_RTDB.AL[mid]?.unit||units[mid.replace(/-\d+$/,'')]||'';},view_units:true,semantic:true,mid};
+      const owner={get unit(){return OBS_RTDB_CONTEXT.unitFor(mid,OBS_LIVE_RTDB.AL[mid]?.unit);},view_units:true,semantic:true,mid};
       const node=makeNode(mid,read,owner);
       node.chartCheck=check;
       const header=node.branch?node.el.querySelector('summary'):node.el;
@@ -425,3 +411,4 @@
     }
   });
 })();
+
