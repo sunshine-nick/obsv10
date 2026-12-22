@@ -29,7 +29,7 @@ function configure(events){
   if(!["inventory.reset","inventory.entry","inventory.end","ll.entry"].includes(m.event))return;
   try{m=assemble(m);if(!m)return;}catch(err){console.error("LL transfer",err);return;}
   if(m.event==="inventory.reset")inventory.clear();
-  if(m.event==="inventory.entry"&&m.data)inventory.set(m.data.id||m.data.cid,m.data);
+  if(m.event==="inventory.entry"&&m.data)inventory.set(m.data.id||m.data.cid||m.data.type+":"+m.data.name,m.data);
   if(m.event==="ll.entry"&&m.data?.relationship&&m.data.id){observed.set(m.data.id,m.data);notify();return;}
   if(m.event==="ll.entry"&&m.data){
    if(m.data.cid)access.set(m.data.cid,{ip:m.data.ip,host:m.data.access_ip||(Number.isInteger(m.data.access_port)?new URL(rootURL).hostname:null),port:m.data.access_port});
@@ -61,18 +61,18 @@ function servers(){
  const unique=new Map();for(const r of remote){const old=unique.get(r.cid);if(!old||r.admission==="negotiated"&&r.relationship==="direct"||!old.access_port&&r.access_port)unique.set(r.cid,r);}
  remote.splice(0,remote.length,...unique.values());
  return [...(self?[self]:[]),...remote].flatMap(r=>{
-  const type=String(r.type||"").toUpperCase(),hermes=type==="HIRS"||type==="HERMES"||type==="APP",janus=type==="S3"||type==="JANUS";
+  const type=String(r.type||"").toUpperCase(),hermes=type==="HIRS"||type==="HERMES"||type==="APP",janus=type==="S3"||type==="JANUS",dryad=type==="DRYAD";
   const ip=r.ip||r.address;
-  if((!hermes&&!janus)||r.health==="lost"||r.health==="connecting"||r.verification==="duplicate CID"||r.enabled===false||r.accepted===false)return [];
+  if((!hermes&&!janus&&!dryad)||dryad&&(r.phase!=="active"||r.expected!==true)||r.health==="lost"||r.health==="connecting"||r.verification==="duplicate CID"||r.enabled===false||r.accepted===false)return [];
   let url;
   try{
    if(r.cid===rootCID)url=rootURL;
    else {
     if(!r.access_ip||!Number.isInteger(r.access_port)||r.access_port<1||r.access_port>65535)return [];
-    const endpoint=new URL(rootURL);endpoint.hostname=r.access_ip;endpoint.port=String(r.access_port);endpoint.pathname=janus?"/ws":"/";endpoint.search="";endpoint.hash="";url=endpoint.href;
+    const endpoint=new URL(rootURL);endpoint.hostname=r.access_ip;endpoint.port=String(r.access_port);endpoint.pathname=janus||dryad?"/ws":"/";endpoint.search="";endpoint.hash="";url=endpoint.href;
    }
   }catch(_){return [];}
-  return [{...r,url,mode:hermes?"hermes":"janus"}];
+  return [{...r,url,mode:hermes?"hermes":dryad?"dryad":"janus"}];
  });
 }
 function connect(url){

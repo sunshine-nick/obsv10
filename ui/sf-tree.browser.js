@@ -92,10 +92,11 @@ function create({host,actions=[],emptyText="No accessible nodes",includeUnavaila
 const canonical=url=>{try{return new URL(url).href;}catch{return url||"";}};
 const kind=row=>String(row?.type||"").toUpperCase();
 function matches(expected,row){
+ if(expected.name&&expected.mac&&expected.name===row.name&&String(expected.type).toUpperCase()===String(row.type).toUpperCase())return String(expected.mac).toUpperCase()===String(row.mac).toUpperCase();
  if(expected.cid)return expected.cid===row.cid;
  if(expected.id&&(expected.id===row.id||expected.id===row.via))return true;
  if(expected.url&&row.url&&canonical(expected.url)===canonical(row.url))return true;
- return !!(expected.name&&expected.name===row.name);
+ return !!(expected.name&&expected.name===row.name&&(!expected.mac||String(expected.mac).toUpperCase()===String(row.mac).toUpperCase()));
 }
 function createInventory(connection=CORE_CONNECTION){
  let inventory=[],scope="";
