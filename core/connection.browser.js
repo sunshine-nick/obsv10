@@ -46,7 +46,11 @@ function expected(){
  return sorted([...inventory.values()].map(r=>({...r})));
 }
 function rows(){
- return sorted([...ll.snapshot().map(r=>({...r,access_ip:access.get(r.cid)?.ip===r.ip?access.get(r.cid).host:null,access_port:access.get(r.cid)?.ip===r.ip?access.get(r.cid).port:null})),...observed.values()]);
+ const direct=ll.snapshot().map(r=>({...r,access_ip:access.get(r.cid)?.ip===r.ip?access.get(r.cid).host:null,access_port:access.get(r.cid)?.ip===r.ip?access.get(r.cid).port:null}));
+ const canonical=new Set(direct.map(r=>r.cid));
+ // Legacy servers may emit metric-only observations for a discovered CID.
+ // Never allow those to replace the authoritative discovered identity.
+ return sorted([...direct,...[...observed.values()].filter(r=>!(r.id?.startsWith("source:")&&r.relationship==="direct"&&canonical.has(r.cid)))]);
 }
 function primary(){
  if(!rootCID||OBS_WS.state().state!=="connected")return null;
@@ -58,7 +62,8 @@ function servers(){
  const self=primary();
  const remote=rows().filter(r=>r.cid!==self?.cid);
  // Prefer the actual negotiated CID record over inherited/metric-only observations.
- const unique=new Map();for(const r of remote){const old=unique.get(r.cid);if(!old||r.admission==="negotiated"&&r.relationship==="direct"||!old.access_port&&r.access_port)unique.set(r.cid,r);}
+ const rank=r=>r.phase==="active"&&!r.id?4:r.access_port&&r.relationship==="direct"?3:r.access_port?2:1;
+ const unique=new Map();for(const r of remote){const old=unique.get(r.cid);if(!old||rank(r)>rank(old))unique.set(r.cid,r);}
  remote.splice(0,remote.length,...unique.values());
  return [...(self?[self]:[]),...remote].flatMap(r=>{
   const type=String(r.type||"").toUpperCase(),hermes=type==="HIRS"||type==="HERMES"||type==="APP",janus=type==="S3"||type==="JANUS",dryad=type==="DRYAD";
