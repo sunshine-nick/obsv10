@@ -249,7 +249,9 @@
           it.panel.style.display = 'none';
         }
       }
+      const changed = state.active !== id;
       state.active = id;
+      if (changed) state.map[id].panel.onactivate?.();
     }
 
     // Public API: create or get a tab panel

@@ -46,7 +46,7 @@ function open(url,mode="janus",shared=null){
  }
  async function put(id,doc){if(!doc||Array.isArray(doc)||doc._id!==id)throw Error("Matching _id required");const result=await wire.put(id,doc);ids.add(id);emit("put",id);return result;}
  async function del(id){const result=await wire.del(id);if(result===false)throw Error("Delete failed: "+id);ids.delete(id);emit("del",id);return result;}
- const client=Object.freeze({index,xlist:async(prefix="/",refresh=false)=>(await index(refresh)).filter(id=>id.startsWith(prefix)).map(_id=>({_id})),list:async(prefix="/")=>(await index()).filter(id=>id.startsWith(prefix)),get,put,del,exists:id=>wire.exists(id),ids:()=>[...ids].sort(),subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);}});
+ const client=Object.freeze({index,xlist:async(prefix="/",refresh=false)=>(await index(refresh)).filter(id=>id.startsWith(prefix)).map(_id=>({_id})),list:prefix=>wire.list(prefix??"/"),get,put,del,exists:id=>wire.exists(id),ids:()=>[...ids].sort(),subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);}});
  servers.set(key,client);return client;
 }
 globalThis.CORE_FFDB=Object.freeze({open,configure,subscribeChanges(fn){changeListeners.add(fn);return()=>changeListeners.delete(fn);}});

@@ -96,12 +96,16 @@
       return;
     }
 
-    LHP.init(elL);
+    LHP.init(elL,()=>root.classList.contains("active"));
     MIDP.init(elM);
     RHP.init(elR);
 
     console.log("[CHARTGEN3] boot ok");
   }
 
-  boot().catch(e => console.error("[CHARTGEN3] boot error:", e));
+  let bootJob=null,ready=false;
+  root.onactivate=()=>{
+    if(ready){NX.panels.chartgen3_lhp.refresh();return;}
+    if(!bootJob)bootJob=boot().then(()=>{ready=true;}).catch(e=>{bootJob=null;console.error("[CHARTGEN3] boot error:",e);});
+  };
 })();

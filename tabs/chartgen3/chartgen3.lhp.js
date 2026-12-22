@@ -4,7 +4,7 @@
   const V10=NX.chartV10, AL=V10.AL, EE=V10.EE, DB1=V10.db;
   NX.panels = NX.panels || {};
   const PREFIX = "/chartgen3/descriptors/";
-  let root, mode = "metrics";
+  let root, visible=()=>true, mode = "metrics";
   const selected = new Set();
   const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g,
     c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -54,7 +54,7 @@
         if (doc && doc.v === 4) ids.push(id);
       } catch {}
     }
-    if (mode !== "saved") return;
+    if (mode !== "saved"||!visible()) return;
     host.innerHTML = ids.map(id =>
       '<button class="cg3-btn" style="display:block;width:100%;text-align:left;margin:4px 0" data-id="' +
       esc(id) + '">' + esc(id.slice(PREFIX.length)) + '</button>').join("") ||
@@ -66,7 +66,7 @@
   }
 
   function render() {
-    if (!root) return;
+    if (!root||!visible()) return;
     root.innerHTML =
       '<div class="cg3-hdr"><div class="cg3-title">ChartGen3</div><button class="cg3-btn" id="cg3_mode">' +
       (mode === "metrics" ? "Saved CG3" : "Select metrics") + '</button></div>' +
@@ -90,8 +90,9 @@
   }
 
   NX.panels.chartgen3_lhp = {
-    init(el) {
-      root = el;
+    refresh:render,
+    init(el,isVisible) {
+      root = el;visible=isVisible||(()=>true);
       let signature="";
       EE.on("obs.live.metric", () => {const next=JSON.stringify(Object.keys(AL).sort().map(mid=>[mid,V10.keys(mid),V10.bvType(mid)]));if(next!==signature){signature=next;if(mode==="metrics")render();}});
       EE.on("obs.live.reset",()=>{selected.clear();signature="";render();});

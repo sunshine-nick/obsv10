@@ -1,6 +1,6 @@
 // FRB V10 initial chart scene: semantic default objects and external named charts.
 (function(){
- const root=inittab("frb","FRB"),NX=window.NX,EE=IRIS_EE,V10=NX.chartV10,db=V10.db,PREFIX="/frb/boards/";
+ const root=inittab("frb","FRB"),NX=window.NX,EE=IRIS_EE,PREFIX="/frb/boards/";
  root.innerHTML=`<style>
  .fv10{display:flex;flex-direction:column;height:100%;gap:8px;min-height:0}.fv10-toolbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
  .fv10 button,.fv10 select,.fv10 input{background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:5px;font:inherit}
@@ -12,6 +12,7 @@
  .fv10-editor label{display:flex;gap:6px;align-items:center;padding:3px}.fv10-editor strong{color:#ffae72}.fv10-run .fv10-head,.fv10-run .fv10-resize{display:none}
  </style><div class="fv10"><div class="fv10-toolbar"><button data-act="mode">Run</button><button data-act="new">New scene</button><button data-act="add">+ Default chart</button><select data-named><option value="">Named chart…</option></select><button data-act="named">+ Named chart</button><input data-name placeholder="Scene name"><button data-act="save">Save scene</button><select data-scenes><option value="">Saved scenes…</option></select><button data-act="open">Open</button><button data-act="refresh">Refresh list</button><span data-status></span></div><div class="fv10-area"><div class="fv10-canvas"></div><div class="fv10-editor" hidden></div></div></div>`;
  const q=s=>root.querySelector(s),canvas=q(".fv10-canvas"),editor=q(".fv10-editor"),status=s=>q("[data-status]").textContent=s;
+ let V10,db;
  let scene={v:1,kind:"frb-board",name:"",items:[]},design=true,editing=null,epoch=0,ready=false;
  const mounted=new Map();
  function stop(m){m.turn++;if(m.inst)m.inst.destroy();m.inst=null;m.plot.replaceChildren();m.bar.replaceChildren();}
@@ -87,7 +88,7 @@
  }
  function mode(){design=!design;q(".fv10").classList.toggle("fv10-run",!design);q('[data-act="mode"]').textContent=design?"Run":"Design";editor.hidden=true;editing=null;for(const act of ["add","named","new","save"])q('[data-act="'+act+'"]').disabled=!design;}
  root.addEventListener("click",async e=>{
-  const act=e.target.dataset.act;if(!act)return;
+  const act=e.target.dataset.act;if(!act||!ready)return;
   try{
    if(act==="mode")mode();
    if(act==="new"){scene={v:1,kind:"frb-board",name:"",items:[]};q("[data-name]").value="";render();}
@@ -100,6 +101,20 @@
  });
  EE.on("obs.live.metric",()=>{for(const item of scene.items)if(item.kind==="default-chart")void mount(item,mounted.get(item.id));});
  EE.on("obs.live.reset",()=>{for(const item of scene.items)if(item.kind==="default-chart")void mount(item,mounted.get(item.id),true);});
- let listed=false;CORE_CONNECTION.subscribe(()=>{if(!CORE_CONNECTION.primary()){listed=false;return;}if(!listed){listed=true;void lists().catch(()=>{listed=false;});}});
- (async()=>{await require("./tabs/chartgen3/chartgen3.v10.js");await require("./vendor/plotly.min.js");await require("./tabs/chartgen3/chartgen3.engine.js");await require("./tabs/chartgen3/default-chart.js");ready=true;render();if(CORE_CONNECTION.primary())await lists();})().catch(e=>status(String(e)));
+ let listed=false,bootJob=null;
+ function refreshLists(){
+  if(!CORE_CONNECTION.primary()){listed=false;return;}
+  if(!ready||!root.classList.contains("active")||listed)return;
+  listed=true;void lists().catch(e=>{listed=false;status(String(e.message||e));});
+ }
+ CORE_CONNECTION.subscribe(refreshLists);
+ root.onactivate=()=>{
+  listed=false;
+  if(!bootJob)bootJob=(async()=>{
+   await require("./tabs/chartgen3/chartgen3.v10.js");await require("./vendor/plotly.min.js");
+   await require("./tabs/chartgen3/chartgen3.engine.js");await require("./tabs/chartgen3/default-chart.js");
+   V10=NX.chartV10;db=V10.db;ready=true;render();refreshLists();
+  })().catch(e=>{bootJob=null;status(String(e));});
+  else refreshLists();
+ };
 })();
