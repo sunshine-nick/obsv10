@@ -117,11 +117,11 @@ function reference(){
 const mandatory=new Set(["startup","REG","platform","scheduler"]);
 const ID="/CORE/LL/expected";
 function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
-function field(host,obj,key,label=key,readonly=false){
+function field(host,obj,key,label=key,readonly=false,changed=null){
  const wrap=el("label",undefined,"field"),name=el("span",label),value=obj[key];
  if(value!==null&&typeof value==="object"){wrap.append(name,el("pre",JSON.stringify(value,null,2)));host.append(wrap);return;}
  const input=el("input");
- if(typeof value==="boolean"){input.type="checkbox";input.checked=value;input.onchange=()=>{obj[key]=input.checked;};}
+ if(typeof value==="boolean"){input.type="checkbox";input.checked=value;input.onchange=()=>{obj[key]=input.checked;changed?.();};}
  else{input.type=typeof value==="number"?"number":"text";input.value=value??"";if(value===null)input.placeholder="auto";input.onchange=()=>{if(typeof value==="number"){if(input.value!==""&&Number.isFinite(input.valueAsNumber))obj[key]=input.valueAsNumber;else input.value=obj[key];}else obj[key]=input.value===""&&value===null?null:input.value;};}
  input.disabled=readonly;wrap.append(name,input);host.append(wrap);
 }
@@ -161,11 +161,16 @@ function itemEditor(host){
   for(const [k,v] of Object.entries(schemas.servers))if(!(k in row))row[k]=k==="direction"?"outbound":v;
  }
  for(const k of Object.keys({...schemas[kind],...row})){if(!["enabled","ingress","egress"].includes(k)&&k in row&&!(kind==="devices"&&["id","accepted"].includes(k)))field(host,row,k,k==="name"?"Name":k);}
- if(kind==="servers"){
+ if(kind==="servers"||kind==="devices"){
   row.ingress??={enabled:true,filter:[]};
-  row.egress??={enabled:false,filter:[]};
-  field(host,row.ingress,"enabled","Ingress metrics");
-  field(host,row.egress,"enabled","Egress metrics");
+  const dirty=()=>{saveStatus="Unsaved metric switch — Save and apply.";const status=out.querySelector(".expected-save-status");if(status)status.textContent=saveStatus;};
+  field(host,row.ingress,"enabled","Ingress metrics",false,dirty);
+  // Dryad egress (intent) is not yet a supported device exchange feature.
+  if(kind==="servers"){
+   row.egress??={enabled:false,filter:[]};
+   field(host,row.egress,"enabled","Egress metrics",false,dirty);
+  }
+  host.append(el("p","Use Save and apply in Expected List to commit this change.","note"));
  }
  const del=el("button","Delete");del.onclick=()=>{if(confirm("Delete this draft entry?")){arr.splice(arr.indexOf(row),1);selectedItem=null;editor();}};host.append(del);
 }
@@ -222,8 +227,13 @@ function editor(){
   for(const k of Object.keys(draft.identity||{}))field(host,draft.identity,k,k,true);
   host.append(el("p","Identity reference; changes are not applied.","note"));return;
  }
- const enable=el("label"),input=el("input");input.type="checkbox";input.checked=draft.features[chosen];input.disabled=chosen==="live_list"||mandatory.has(chosen)||activeNode.platform!=="hermes";
+ const enable=el("label"),input=el("input");input.type="checkbox";input.checked=draft.features[chosen];input.disabled=chosen==="live_list"||chosen==="ingress"||mandatory.has(chosen)||activeNode.platform!=="hermes";
  enable.append(el("span",mandatory.has(chosen)?"Mandatory":"Enabled"),input);input.onchange=()=>{draft.features[chosen]=input.checked;selectedItem=null;featureList();editor();};header.append(enable);
+ if(chosen==="ingress"&&activeNode.platform==="hermes"){
+  host.append(el("p","Ingress is a CORE feature. Control metric ingress per device or server in the Expected List.","note"));
+  const go=el("button","Expected List");go.onclick=()=>{chosen="live_list";selectedItem=null;featureList();editor();positionEditor();};host.append(go);
+  return;
+ }
  if(!draft.features[chosen])return;
  const cfg=draft.config?.[chosen];
  if(activeNode.platform!=="hermes"){
@@ -232,7 +242,7 @@ function editor(){
  }
  if(cfg)for(const k of Object.keys(cfg)){if(chosen==="orchestration"&&k==="policies")continue;field(host,cfg,k,k,chosen==="live_list"&&k==="expected_document"||chosen==="ffdb"&&k==="directory");}
  if(chosen==="live_list"){
-  if(expectedDraft){listEditor(host,expectedDraft.servers,"servers");listEditor(host,expectedDraft.devices,"devices");const save=el("button","Save and apply");save.disabled=!!pendingSave;save.onclick=saveExpected;host.append(save);host.append(el("p",saveStatus||"Metric switches and inbound acceptance changes apply immediately. Outbound server topology changes require a Hermes restart.","note"));}
+  if(expectedDraft){listEditor(host,expectedDraft.servers,"servers");listEditor(host,expectedDraft.devices,"devices");const save=el("button","Save and apply");save.disabled=!!pendingSave;save.onclick=saveExpected;host.append(save);host.append(el("p",saveStatus||"Metric switches and inbound acceptance changes apply immediately. Outbound server topology changes require a Hermes restart.","note expected-save-status"));}
   else host.append(el("p",expectedError||"Expected List unavailable."));
  }
  else if(chosen==="orchestration"&&Array.isArray(cfg?.policies))listEditor(host,cfg.policies,"policies");
@@ -271,17 +281,56 @@ async function load(key){
  }catch(e){if(request===generation){drafts.delete(key);out.textContent="CORE configuration unavailable: "+(e.message||e);}}
 }
 let pendingSave=null,saveStatus="";
+function remoteExpectedSave(url,request,data){
+ const endpoint=canonical(url),shared=globalThis.OBS_SF_RTDB_CONNECTIONS?.get(endpoint);
+ const message=JSON.stringify({event:"inventory.save",request,data});
+ return new Promise((resolve,reject)=>{
+  let socket=null,unsubscribe=null,finished=false;
+  const timer=setTimeout(()=>finish(Error("Expected List save not confirmed")),6000);
+  function finish(error,result){
+   if(finished)return;finished=true;clearTimeout(timer);unsubscribe?.();
+   if(socket){socket.onopen=socket.onmessage=socket.onerror=socket.onclose=null;socket.close();}
+   if(error)reject(error);else resolve(result);
+  }
+  function receive(m){
+   if(m?.request!==request)return;
+   if(m.event==="inventory.error")finish(Error(m.error||"Save failed"));
+   else if(m.event==="inventory.saved"){
+    if(!Array.isArray(m.data?.devices)||!Array.isArray(m.data?.servers))finish(Error("Invalid Expected List acknowledgement"));
+    else finish(null,m.data);
+   }
+  }
+  function parse(raw){if(typeof raw==="string")try{receive(JSON.parse(raw));}catch(_){}}
+  if(shared?.state().state==="connected"){
+   unsubscribe=shared.subscribe(e=>{if(e.kind==="state"&&e.state!=="connected")finish(Error("Server disconnected"));else if(e.kind==="message"){if(e.message)receive(e.message);else parse(e.data??e.raw);}});
+   if(!shared.send(message))finish(Error("Server disconnected"));
+  }else{
+   try{socket=new WebSocket(endpoint,"nexus-protocol");socket.onopen=()=>socket.send(message);socket.onmessage=e=>parse(e.data);socket.onerror=socket.onclose=()=>finish(Error("Server unavailable"));}
+   catch(e){finish(e);}
+  }
+ });
+}
 async function saveExpected(){
  if(!expectedDraft||pendingSave)return;
  const request=String(Date.now())+"-"+Math.random().toString(36).slice(2);
  const data=JSON.parse(JSON.stringify(expectedDraft));
- if(activeNode?.remote){const key=selected, target=activeNode, current=expectedDraft;pendingSave={request,key,draft:current};saveStatus="Saving…";editor();try{const c=CORE_FFDB.open(target.url,"hermes",OBS_WS);await c.put(ID,data);Object.assign(current,await c.get(ID));saveStatus="Saved and applied on "+target.name;selectedItem=null;}catch(e){saveStatus=e.message||String(e);}finally{pendingSave=null;if(selected===key&&chosen==="live_list")editor();}return;}
+ if(activeNode?.remote){
+  const key=selected,target=activeNode,current=expectedDraft;
+  pendingSave={request,key,draft:current,remote:true};saveStatus="Saving…";editor();
+  try{
+   const saved=await remoteExpectedSave(target.url,request,data);
+   Object.assign(current,saved);saveStatus="Saved and applied on "+target.name;
+   if(selected===key)selectedItem=null;
+  }catch(e){saveStatus=e.message||String(e);}
+  finally{pendingSave=null;if(selected===key&&chosen==="live_list")editor();}
+  return;
+ }
  if(!OBS_WS.send(JSON.stringify({event:"inventory.save",request,data}))){saveStatus="Not connected";editor();return;}
  pendingSave={request,key:selected,draft:expectedDraft};
  saveStatus="Saving…";editor();
 }
 OBS_WS.subscribe(e=>{
- if(!pendingSave)return;
+ if(!pendingSave||pendingSave.remote)return;
  if(e.kind==="state"&&e.state!=="connected"){pendingSave=null;saveStatus="Connection lost; save not confirmed.";if(chosen==="live_list")editor();return;}
  const m=e.message;
  if(e.kind!=="message"||m?.request!==pendingSave.request)return;
@@ -296,6 +345,7 @@ OBS_WS.subscribe(e=>{
 });
 CORE_CONNECTION.subscribe(refresh);refresh();
 })();
+
 
 
 
