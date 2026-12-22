@@ -191,7 +191,7 @@ function metricEgressEditor(host){
   if(!valid())return;
   let rows=result.rows.map(r=>({...r}));
   const table=el("table");table.style.cssText="width:100%;border-collapse:collapse;font:var(--fs_panel) sans-serif";
-  const head=el("tr");for(const label of ["MID","Parent","Sparse"]){const th=el("th",label);th.style.textAlign=label==="MID"?"left":"center";head.append(th);}table.append(head);
+  const head=el("tr");for(const label of ["MID","WS1","WS2"]){const th=el("th",label);th.style.textAlign=label==="MID"?"left":"center";head.append(th);}table.append(head);
   const all=el("tr");all.append(el("td","All / None"));const masters={},checks={parent:[],sparse:[]};
   const sync=()=>{for(const col of ["parent","sparse"]){const n=rows.filter(r=>r[col]).length;masters[col].checked=rows.length>0&&n===rows.length;masters[col].indeterminate=n>0&&n<rows.length;masters[col].disabled=!rows.length;}};
   for(const col of ["parent","sparse"]){
