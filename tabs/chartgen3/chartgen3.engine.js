@@ -257,6 +257,12 @@
     return !!(desc && desc.v === 4 && buildPlot4(inst, desc));
   }
 
+  function requestHistory(inst, mid){
+    if (!inst.alive || inst._loading[mid]!=="waiting" || !AL[mid]?.dv_local) return;
+    inst._loading[mid]="requested";
+    if(EE.emit(mid+".ghist")===false)inst._loading[mid]="waiting";
+  }
+
   function bindMidOnce(inst, mid){
     if (inst._bound[mid]) return;
     const registered = [];
@@ -266,11 +272,10 @@
     };
     bind(mid+".drdy",()=>{
       if(!inst.alive)return;
-      if(inst._loading[mid]==="waiting"){
-        inst._loading[mid]="requested";
-        if(EE.emit(mid+".ghist")===false)inst._loading[mid]="waiting";
-      }else if(!inst._loading[mid])onDrdy(inst,mid);
+      if(inst._loading[mid]==="waiting")requestHistory(inst,mid);
+      else if(!inst._loading[mid])onDrdy(inst,mid);
     });
+    bind(mid+".d1rdy",()=>requestHistory(inst,mid));
     bind(mid+".ghrdy",payload=>{
       if(!inst.alive||inst._loading[mid]!=="requested")return;
       onGhrdy(inst,mid,V10.historyRows(payload,Object.keys(inst.map[mid])));
@@ -519,6 +524,7 @@
         if(inst.profiles[mid])onDrdy(inst,mid);
         if(!inst.map[mid])continue;
         inst._loading[mid]="waiting";
+        requestHistory(inst,mid);
       }
 
     })();

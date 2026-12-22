@@ -19,7 +19,10 @@ const assert=require("node:assert/strict"),vm=require("node:vm"),fs=require("nod
  const adapter=c.NX.createChartV10({AL:db.AL,EE:events}),engine=c.NX.createChartEngine(adapter);
  const desc=c.NX.defaultChart([{mid:"temp0",key:"value"}],adapter,engine);
  const a=engine.create({div:{},desc}),b=engine.create({div:{},desc});
- await flush();assert.equal(calls.length,0,"charts must wait for next drdy");
+ await flush();
+ assert.equal(calls.filter(x=>x[0]==="history").length,2,"both charts draw before another metric arrives");
+ assert.equal(calls.filter(x=>x[0]==="live").length,0,"restored current sample is not duplicated");
+ assert.deepEqual(seen,["d1rdy"]);
  receive(2000,19);await flush();assert.deepEqual(seen,["d1rdy","drdy"]);
  assert.equal(calls.filter(x=>x[0]==="history").length,2);
  assert.equal(calls.filter(x=>x[0]==="live").length,2);
