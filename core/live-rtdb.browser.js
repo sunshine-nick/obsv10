@@ -56,23 +56,23 @@ function receive(e){
  }
  let d=AL[key];
  if(d&&(d.kind!=='mid'||d.cid!==cid)){console.warn('RTDB MID collision',key);return;}
- if(d&&m.ts<=d.last_ts)return;
  const fields=Object.keys(m).filter(k=>!['mid','type','ts','ctype','did','u','units','__proto__','constructor','prototype','kind','keys','cid','name','mcount','last_ts','view_live_only','view_units'].includes(k));
  const units=m.u===undefined?null:CORE_UNITS.decode(fields,m.u,d?.units);
  if(m.u!==undefined&&!units)return;
  if(!d)d=AL[key]={kind:'mid',mid:m.mid,cid,name:msg.name||m.mid,keys:[],units:{},mcount:0};
  for(const k of fields){
   const v=m[k];
-  if(!d.keys.includes(k))d.keys.push(k);d[k]=v;
   if(k===key){console.warn('RTDB BV/MID collision',k);continue;}
   let b=AL[k];
   if(b&&(b.kind!=='bv'||b.native_bv||b.cid!==cid||b.source_mid!==m.mid)){console.warn('RTDB BV collision',k);continue;}
+  if(b&&m.ts<=b.last_ts)continue;
+  if(!d.keys.includes(k))d.keys.push(k);d[k]=v;
   if(!b)b=AL[k]={kind:'bv',name:k,mid:k,cid,source_mid:m.mid,keys:['value'],mcount:0};
   if(units){b.unit=units[k];d.units[k]=units[k];}
   b.value=v;b.ts=m.ts;b.last_ts=m.ts;b.mcount++;
   notify('obs.live.metric',{mid:k,kind:'bv'});
  }
- d.ts=m.ts;d.last_ts=m.ts;d.mtype=m.type;d.mcount++;
+ d.ts=Math.max(d.ts||0,m.ts);d.last_ts=d.ts;d.mtype=m.type;d.mcount++;
  notify('obs.live.metric',{mid:key,kind:'mid'});
 }
 return {AL,BV,groups,clear,receive};
