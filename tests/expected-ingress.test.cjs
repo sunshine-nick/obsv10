@@ -16,7 +16,7 @@ const context=vm.createContext({console,URL,setTimeout,clearTimeout,document:{cr
  OBS_WS:{subscribe:f=>handler=f,send:m=>(sent=JSON.parse(m),true)},OBS_SF_RTDB_CONNECTIONS:new Map([["ws://remote:8081/",shared]])});
 let src=fs.readFileSync(path.join(__dirname,"../tabs/configuration.tab.js"),"utf8");
 src=src.replace(/\}\)\(\);\s*$/,`globalThis.check={
-  setup(row){selected="test";chosen="live_list";activeNode={platform:"hermes",url:"ws://primary:8081/",remote:false};draft={features:{live_list:true,ingress:true},config:{live_list:{}}};expectedDraft={devices:[row],servers:[]};selectedItem={row,arr:expectedDraft.devices,kind:"devices"};},
+  setup(row,kind="devices"){selected="test";chosen="live_list";activeNode={platform:"hermes",url:"ws://primary:8081/",remote:false};draft={features:{live_list:true,ingress:true},config:{live_list:{}}};expectedDraft={devices:[],servers:[]};expectedDraft[kind]=[row];selectedItem={row,arr:expectedDraft[kind],kind};},
   itemEditor,saveExpected,remoteExpectedSave,editor,
   ingress(){chosen="ingress";selectedItem=null;editor();},
   status(){return saveStatus;}
@@ -40,5 +40,8 @@ checkbox.checked=false;checkbox.onchange();assert.equal(row.ingress.enabled,fals
  assert.equal(remoteMessage.event,"inventory.save");
  remoteHandler({kind:"message",message:{event:"inventory.saved",request:"test",data:remoteMessage.data}});
  const saved=await promise;assert.equal(saved.devices[0].ingress.enabled,false);
+ check.setup({name:"app",type:"APP",enabled:true},"servers");
+ const serverDetail=new Element("div");check.itemEditor(serverDetail);
+ assert.equal(serverDetail.children.find(n=>n.children[0]?.textContent==="Egress metrics").children[1].checked,true);
  console.log("PASS: Dryad ingress sends persistent Expected List save; global ingress points to Expected List; remote waits for runtime acknowledgement");
 })().catch(e=>{console.error(e);process.exitCode=1;});

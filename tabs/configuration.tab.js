@@ -167,7 +167,7 @@ function itemEditor(host){
   field(host,row.ingress,"enabled","Ingress metrics",false,dirty);
   // Dryad egress (intent) is not yet a supported device exchange feature.
   if(kind==="servers"){
-   row.egress??={enabled:false,filter:[]};
+   row.egress??={enabled:true,filter:[]};
    field(host,row.egress,"enabled","Egress metrics",false,dirty);
   }
   host.append(el("p","Use Save and apply in Expected List to commit this change.","note"));
@@ -190,27 +190,28 @@ function metricEgressEditor(host){
  CORE_METRIC_EGRESS.get(url).then(result=>{
   if(!valid())return;
   let rows=result.rows.map(r=>({...r}));
+  const defaults={...result.defaults},defaultChanges={},edits=new Map();
   const table=el("table");table.style.cssText="width:100%;border-collapse:collapse;font:var(--fs_panel) sans-serif";
   const head=el("tr");for(const label of ["MID","WS1","WS2"]){const th=el("th",label);th.style.textAlign=label==="MID"?"left":"center";head.append(th);}table.append(head);
   const all=el("tr");all.append(el("td","All / None"));const masters={},checks={parent:[],sparse:[]};
-  const sync=()=>{for(const col of ["parent","sparse"]){const n=rows.filter(r=>r[col]).length;masters[col].checked=rows.length>0&&n===rows.length;masters[col].indeterminate=n>0&&n<rows.length;masters[col].disabled=!rows.length;}};
+
   for(const col of ["parent","sparse"]){
    const cell=el("td"),c=el("input");cell.style.textAlign="center";c.type="checkbox";c.setAttribute("aria-label","All "+col+" metrics");
-   masters[col]=c;c.onchange=()=>{for(const r of rows)r[col]=c.checked;for(const x of checks[col])x.checked=c.checked;sync();};cell.append(c);all.append(cell);
+   masters[col]=c;c.checked=defaults[col];c.onchange=()=>{defaultChanges[col]=c.checked;for(const r of rows)r[col]=c.checked;for(const x of checks[col])x.checked=c.checked;for(const [mid,edit] of edits){delete edit[col];if(!Object.hasOwn(edit,"parent")&&!Object.hasOwn(edit,"sparse"))edits.delete(mid);}};cell.append(c);all.append(cell);
   }table.append(all);
   const byMid=new Map(rows.map(r=>[r.mid,r])),shown=new Set();
   function line(row,indent){
    if(shown.has(row.mid))return;shown.add(row.mid);const tr=el("tr"),name=el("td",row.mid);name.style.cssText="padding:4px 2px;color:var(--acc3);overflow-wrap:anywhere;"+(indent?"padding-left:16px;border-left:1px solid var(--border);":"");tr.append(name);
    for(const col of ["parent","sparse"]){
-    const cell=el("td"),c=el("input");cell.style.textAlign="center";c.type="checkbox";c.checked=row[col];c.setAttribute("aria-label",row.mid+" "+col);c.onchange=()=>{row[col]=c.checked;sync();};checks[col].push(c);cell.append(c);tr.append(cell);
+    const cell=el("td"),c=el("input");cell.style.textAlign="center";c.type="checkbox";c.checked=row[col];c.setAttribute("aria-label",row.mid+" "+col);c.onchange=()=>{row[col]=c.checked;const edit=edits.get(row.mid)||{mid:row.mid};edit[col]=c.checked;edits.set(row.mid,edit);};checks[col].push(c);cell.append(c);tr.append(cell);
    }table.append(tr);
   }
   for(const group of rows.filter(r=>Array.isArray(r.members))){line(group,false);for(const member of group.members)if(byMid.has(member))line(byMid.get(member),true);}
   for(const row of rows)line(row,false);
-  sync();host.append(table);status.textContent=result.persistent?"Persistent egress configuration":"Runtime-only egress configuration";
-  const save=el("button","Save and apply");save.disabled=!rows.length;host.append(save);
-  save.onclick=async()=>{save.disabled=true;const values=rows.map(({mid,parent,sparse})=>({mid,parent,sparse}));status.textContent="Saving…";
-   try{const response=await CORE_METRIC_EGRESS.set(url,values);if(valid())status.textContent=response.persistent?"Saved and applied":"Applied until restart";}
+  host.append(table);status.textContent=result.persistent?"Persistent egress configuration":"Runtime-only egress configuration";
+  const save=el("button","Save and apply");host.append(save);
+  save.onclick=async()=>{save.disabled=true;const values=[...edits.values()];status.textContent="Saving…";
+   try{const response=await CORE_METRIC_EGRESS.set(url,values,defaultChanges);if(valid())status.textContent=response.persistent?"Saved and applied":"Applied until restart";}
    catch(e){if(valid())status.textContent=e.message||String(e);}
    finally{if(valid())save.disabled=false;}
   };

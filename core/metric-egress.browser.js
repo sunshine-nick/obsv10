@@ -3,9 +3,9 @@
 "use strict";
 let sequence=0;
 const canonical=url=>new URL(url).href;
-function request(url,rows){
+function request(url,rows,defaults){
  const endpoint=canonical(url),id="egress:"+Date.now()+":"+(++sequence);
- const message=JSON.stringify({event:rows===undefined?"rtdb.egress.get":"rtdb.egress.set",request:id,...(rows===undefined?{}:{rows})});
+ const message=JSON.stringify({event:rows===undefined?"rtdb.egress.get":"rtdb.egress.set",request:id,...(rows===undefined?{}:{rows}),...(defaults===undefined?{}:{defaults})});
  const primary=OBS_WS.state(),shared=primary.state==="connected"&&canonical(primary.url)===endpoint?OBS_WS:globalThis.OBS_SF_RTDB_CONNECTIONS?.get(endpoint);
  return new Promise((resolve,reject)=>{
   let socket=null,unsubscribe=null,finished=false;
@@ -26,5 +26,6 @@ function request(url,rows){
   }
  });
 }
-globalThis.CORE_METRIC_EGRESS=Object.freeze({get:url=>request(url),set:(url,rows)=>request(url,rows)});
+globalThis.CORE_METRIC_EGRESS=Object.freeze({get:url=>request(url),set:(url,rows,defaults)=>request(url,rows,defaults)});
 })();
+

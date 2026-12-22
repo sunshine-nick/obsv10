@@ -62,9 +62,8 @@ function renderFilter(f){
   const name=document.createElement("span");name.textContent=label;
   const box=document.createElement("input");box.type="checkbox";box.checked=checked;box.disabled=f.busy||f.panel.state!=="connected";box.onchange=()=>change(box.checked);el.append(name,box);filterList.append(el);return {el,box};
  }
- const n=f.rows.filter(r=>r.sparse).length;
- const master=row("All / None",f.rows.length>0&&n===f.rows.length,value=>applyFilter(f,f.rows.map(r=>({mid:r.mid,sparse:value}))));
- master.el.classList.add("filter-master");master.box.indeterminate=n>0&&n<f.rows.length;master.box.disabled=f.busy||f.panel.state!=="connected"||!f.rows.length;
+ const master=row("All / None",f.defaults.sparse,value=>applyFilter(f,[],{sparse:value}));
+ master.el.classList.add("filter-master");
  const byMid=new Map(f.rows.map(r=>[r.mid,r])),shown=new Set();
  function mid(r,child=false){if(shown.has(r.mid))return;shown.add(r.mid);row(r.mid,r.sparse,value=>applyFilter(f,[{mid:r.mid,sparse:value}]),child);}
  for(const r of f.rows.filter(r=>Array.isArray(r.members))){mid(r);for(const member of r.members)if(byMid.has(member))mid(byMid.get(member),true);}
@@ -73,13 +72,13 @@ function renderFilter(f){
 }
 async function loadFilter(f){
  if(filter!==f||f.busy)return;f.busy=true;filterStatus.textContent="Reading filter…";
- try{const result=await CORE_METRIC_EGRESS.get(f.panel.url);if(filter!==f)return;f.rows=result.rows;f.loaded=true;filterStatus.textContent="Changes apply immediately";}
+ try{const result=await CORE_METRIC_EGRESS.get(f.panel.url);if(filter!==f)return;f.rows=result.rows;f.defaults=result.defaults;f.loaded=true;filterStatus.textContent="Changes apply immediately";}
  catch(e){if(filter===f)filterStatus.textContent=e.message||String(e);}
  finally{f.busy=false;if(filter===f&&f.loaded)renderFilter(f);}
 }
-async function applyFilter(f,rows){
- if(filter!==f||f.busy||!rows.length)return;f.busy=true;renderFilter(f);filterStatus.textContent="Applying…";
- try{const result=await CORE_METRIC_EGRESS.set(f.panel.url,rows);if(filter!==f)return;f.rows=result.rows;filterStatus.textContent="Applied";}
+async function applyFilter(f,rows,defaults){
+ if(filter!==f||f.busy)return;f.busy=true;renderFilter(f);filterStatus.textContent="Applying…";
+ try{const result=await CORE_METRIC_EGRESS.set(f.panel.url,rows,defaults);if(filter!==f)return;f.rows=result.rows;f.defaults=result.defaults;filterStatus.textContent="Applied";}
  catch(e){if(filter===f)filterStatus.textContent=e.message||String(e);}
  finally{f.busy=false;if(filter===f)renderFilter(f);}
 }
