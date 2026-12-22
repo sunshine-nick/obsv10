@@ -29,6 +29,7 @@
   }catch(_){}
  }
  await require("./tabs/about.tab.js");
+ await require("./core/units.js");
  await require("./core/live-rtdb.browser.js");
  await require("./tabs/operations.tab.js");
  await require("./tabs/devcon/eventlog.panel.js");
@@ -56,6 +57,7 @@
  await require("./tabs/chartgen3/chartgen3.tab.js");
  await require("./tabs/frb/frb.v10.js");
 }catch(e){document.getElementById("tabcontent").textContent=String(e);console.error(e);}})();
+
 
 
 

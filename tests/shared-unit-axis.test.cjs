@@ -1,10 +1,11 @@
 const assert=require("node:assert/strict"),vm=require("node:vm"),fs=require("node:fs"),path=require("node:path");
 const context={console,IRIS_EE:{emit(){}},OBS_WS:{subscribe(){},send(){}},document:{documentElement:{}},getComputedStyle:()=>({getPropertyValue:()=>"15"})};context.window=context;vm.createContext(context);
+vm.runInContext(fs.readFileSync(path.join(__dirname,"../../corev10/CORE/units.js"),"utf8"),context);
 for(const f of ["core/live-rtdb.browser.js","tabs/chartgen3/chartgen3.v10.js","tabs/chartgen3/default-chart.js"])
  vm.runInContext(fs.readFileSync(path.join(__dirname,"..",f),"utf8"),context);
 const db=context.OBS_RTDB_CONTEXT.create();
 const receive=metrics=>db.receive({kind:"message",message:{event:"metric",cid:"TEST",metrics}});
-receive({mid:"d0",type:"dryad",ts:1000,temp0:18,temp1:19,temp3:15,temp4:16,temp20:22,humi0:63,pres0:1007});
+receive({mid:"d0",type:"dryad",ts:1000,temp0:18,temp1:19,temp3:15,temp4:16,temp20:22,humi0:63,pres0:1007,u:"t,t,t,t,t,%,p"});
 receive({mid:"room",ts:1000,unit:"°C",value:20});
 receive({mid:"price",ts:1000,unit:"EUR/kWh",value:0.34});
 receive({mid:"power",ts:1000,unit:"kW",value:1});
@@ -21,4 +22,9 @@ assert.equal(mixed.layout.yaxis4,undefined);
 assert.throws(()=>chart("temp0","humi0","pres0","price","power"),/four distinct/);
 receive({mid:"unknown",type:"device",ts:1000,x0:1,x1:2});
 assert.equal(chart("x0","x1").series[1].y,"y2");
+receive({mid:"renamed",type:"device",ts:1000,xyz:25,temp99:3,u:"t,n"});
+assert.equal(db.AL.xyz.unit,"deg C");assert.equal(db.AL.temp99.unit,"1");
+assert.equal(db.AL.renamed.units.xyz,"deg C");
+receive({mid:"bad",type:"device",ts:1000,wrong:2,u:"UNKNOWN"});
+assert.equal(db.AL.bad,undefined);assert.equal(db.AL.x0.unit,undefined);
 console.log("PASS: indexed Dryad units, shared temperature scale, distinct engineering axes and unknown-unit isolation");

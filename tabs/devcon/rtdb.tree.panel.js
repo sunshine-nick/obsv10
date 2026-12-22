@@ -162,7 +162,7 @@
     if(doc?.semantic)return typeof value==='number'?doc.unit:'';
     const metric = node.key === 'ts' || doc?.keys?.includes(node.key);
     return doc?.view_units && metric && typeof value === 'number' ?
-      OBS_RTDB_CONTEXT.unitFor(node.key) : '';
+      (doc.units?.[node.key]||'') : '';
   };
 
   function makeNode(key, read, owner = null, isDocument = false) {

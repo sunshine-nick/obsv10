@@ -208,7 +208,7 @@ function render(p){
  }
  for(const d of Object.values(db).sort((a,b)=>a.mid.localeCompare(b.mid))){
   if(p.view.value==="bv"&&d.kind==="bv"&&!shown.has(d.mid))value(fragment,d.mid,d.value,d.unit,"bv/"+d.mid,d.mid,"value");
-  if(p.view.value==="mid"&&d.kind==="mid"){const f=folder("mid/"+d.mid,d.mid+" ("+d.keys.length+")",fragment,true);for(const k of d.keys)value(f,k,d[k],undefined,"mid/"+d.mid+"/"+k,k,"value");}
+  if(p.view.value==="mid"&&d.kind==="mid"){const f=folder("mid/"+d.mid,d.mid+" ("+d.keys.length+")",fragment,true);for(const k of d.keys)value(f,k,d[k],d.units?.[k],"mid/"+d.mid+"/"+k,k,"value");}
   if(p.view.value==="mid"&&d.kind==="bv"&&d.native_bv)value(fragment,d.mid,d.value,d.unit,"bv/"+d.mid,d.mid,"value");
  }
  list.replaceChildren(fragment);
@@ -246,3 +246,4 @@ globalThis.OBS_SF_RTDB_CONNECTIONS=Object.freeze({get:url=>active.get(canonical(
 CORE_CONNECTION.subscribe(refresh);refresh();
 window.addEventListener("pagehide",()=>{for(const p of [...active.values()])close(p);inst?.destroy();},{once:true});
 })();
+
