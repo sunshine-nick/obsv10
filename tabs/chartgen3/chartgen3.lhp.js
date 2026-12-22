@@ -34,7 +34,7 @@
         html += '<div class="cg3-row"><input type="checkbox" id="' + id +
           '" data-mid="' + esc(mid) + '" data-key="' + esc(key) + '"' +
           (selected.has(pair(mid,key)) ? " checked" : "") + '><label class="cg3-k" for="' +
-          id + '">' + esc(key==='series'?(AL[mid]?.form==='mission'?'MissionBV':'SeriesBV'):key) + '</label></div>';
+          id + '">' + esc(key==='series'?(AL[mid]?.value?.form==='mission'?'MissionBV':'SeriesBV'):key) + '</label></div>';
       });
     });
     host.innerHTML = html || '<div class="cg3-muted">Waiting for RTDB metrics</div>';

@@ -1,84 +1,46 @@
-// MID and BV coexist during V10 migration. Latest values only.
+// Platform binding: all metric interpretation and history ownership belong to CORE.
 (function(){
 'use strict';
-// Units are supplied by the source; never inferred from property names.
-function channelUnit(name,explicit){
- return typeof explicit==='string'?explicit:'';
-}
-
-function createContext(notify=()=>{}){
-const AL=Object.create(null),groups=Object.create(null);
-const BV=new Proxy(Object.create(null),{get(_,name){const d=AL[name];return d?.kind==='bv'?d.value:undefined;}});
-function clear(){for(const key of Object.keys(AL))delete AL[key];for(const key of Object.keys(groups))delete groups[key];notify('obs.live.reset');}
-function receive(e){
- if(e.kind==='state'){if(['connecting','disconnected','retrying'].includes(e.state))clear();return;}
- const msg=e.message,m=msg?.metrics;
- if(e.kind!=='message'||msg?.event!=='metric'||!m||typeof m.mid!=='string'||!m.mid||!msg.cid||!Number.isFinite(m.ts))return;
- const cid=String(msg.cid);
- if(m.type==='group'){
-  const valid=k=>typeof k==='string'&&k.length>0&&k!=='.'&&k!=='..'&&!k.includes('/')&&!['__proto__','constructor','prototype'].includes(k);
-  if(!valid(m.mid)||!Array.isArray(m.members)||m.members.some(k=>!valid(k)||k===m.mid||groups[k])||new Set(m.members).size!==m.members.length||Object.values(groups).some(g=>g.members.includes(m.mid)))return;
-  const old=groups[m.mid];
-  if(old&&(old.cid!==cid||m.ts<=old.last_ts))return;
-  groups[m.mid]={mid:m.mid,cid,members:m.members.slice(),last_ts:m.ts};
-  if(!old||JSON.stringify(old.members)!==JSON.stringify(m.members))notify('obs.live.groups');
-  return;
+function createContext(notify=()=>{},getHistory=()=>Promise.resolve(null),prefix=''){
+ const AL=Object.create(null),registered=new Map();
+ const name=n=>prefix+n;
+ const events={
+  on(n,fn){IRIS_EE.on(name(n),fn);if(!registered.has(n))registered.set(n,new Set());registered.get(n).add(fn);},
+  off(n,fn){IRIS_EE.off(name(n),fn);registered.get(n)?.delete(fn);},
+  emit(n,v){return IRIS_EE.emit(name(n),v);}
+ };
+ const core=CORE_RTDB.createRTDB({events,state:{AL},remoteHistory:true,config:{rtdb:{history_size:10080,decimation:6,flush_samples:20},ffdb:{enabled:false}}});
+ const BV=new Proxy(Object.create(null),{get(_,mid){return AL[mid]?.dv_local?AL[mid].value:undefined;}});
+ events.on('rtdb.remote.load',request=>{
+  Promise.resolve().then(()=>getHistory(request.mid)).then(
+   document=>events.emit('rtdb.remote.loaded',{...request,document}),
+   error=>events.emit('rtdb.remote.loaded',{...request,error:String(error)})
+  );
+ });
+ const ready=({mid,document})=>{
+  notify('obs.live.metric',{mid,kind:'bv'});
+  if(!document.native_bv&&AL[document.source_mid])notify('obs.live.metric',{mid:document.source_mid,kind:'mid'});
+ };
+ events.on('rtdb.d1rdy',ready);events.on('rtdb.drdy',ready);
+ events.on('rtdb.group.changed',()=>notify('obs.live.groups'));
+ events.on('rtdb.remote.load.failed',data=>console.error('RTDB history unavailable',data));
+ function clear(){core.clear();notify('obs.live.reset');}
+ function close(){clear();for(const [n,handlers] of registered)for(const fn of handlers)IRIS_EE.off(name(n),fn);registered.clear();}
+ function receive(e){
+  if(e.kind==='state'){if(['connecting','disconnected','retrying'].includes(e.state))clear();return;}
+  if(e.kind==='message'&&e.message?.event==='metric')core.handleMetric(e.message);
  }
- // Legacy experimental BV envelopes are not the unified metric format.
- if(msg.type==='bv')return;
- const key=m.mid;
- // Native semantic metric: one MID, one BV object, no device descriptor.
- if(m.type===undefined&&Object.prototype.hasOwnProperty.call(m,'unit')){
-  if(typeof m.unit!=='string'||!m.unit.trim()||['__proto__','constructor','prototype'].includes(key))return;
-  let b=AL[key];
-  if(b&&(b.kind!=='bv'||!b.native_bv||b.cid!==cid||b.unit!==m.unit||m.ts<=b.last_ts)){console.warn('RTDB BV collision or stale sample',key);return;}
-  const attrs=Object.keys(m).filter(k=>!['mid','ts','unit','short','reload'].includes(k));
-  if(m.reload!==undefined&&typeof m.reload!=='boolean')return;
-  if(!attrs.length||attrs.some(k=>['__proto__','constructor','prototype'].includes(k)))return;
-  const scalar=attrs.length===1&&attrs[0]==='value';
-  const profile=m.form==='series'||m.form==='mission';
-  const timed=m.form==='mission'||(profile&&Object.hasOwn(m,'start_ts'));
-  if(profile){
-    const fields=timed?['form','start_ts','interval','count','values']:['form','count','values'];
-    if(attrs.length!==fields.length||attrs.some(k=>!fields.includes(k))||
-       (timed&&(!Number.isSafeInteger(m.start_ts)||!Number.isFinite(m.interval)||m.interval<=0))||
-       !Number.isSafeInteger(m.count)||m.count<=0||!Array.isArray(m.values)||m.values.length!==m.count||!m.values.every(Number.isFinite))return;
-  }
-  if(!b)b=AL[key]={kind:'bv',native_bv:true,name:key,mid:key,cid,unit:m.unit,keys:['value'],mcount:0};
-  b.value=scalar?m.value:Object.fromEntries(attrs.map(k=>[k,m[k]]));
-  b.form=profile?(timed?'mission':'series'):scalar?'scalar':'record';
-  if(m.short!==undefined)b.short=m.short;else delete b.short;
-  b.reload=m.reload===true;
-  if(!scalar)for(const k of attrs)if(!Object.hasOwn(b,k))Object.defineProperty(b,k,{configurable:true,get(){return b.value?.[k];}});
-  b.ts=m.ts;b.last_ts=m.ts;b.mcount++;
-  notify('obs.live.metric',{mid:key,kind:'bv'});
-  return;
- }
- let d=AL[key];
- if(d&&(d.kind!=='mid'||d.cid!==cid)){console.warn('RTDB MID collision',key);return;}
- const fields=Object.keys(m).filter(k=>!['mid','type','ts','ctype','did','u','units','__proto__','constructor','prototype','kind','keys','cid','name','mcount','last_ts','view_live_only','view_units'].includes(k));
- const units=m.u===undefined?null:CORE_UNITS.decode(fields,m.u,d?.units);
- if(m.u!==undefined&&!units)return;
- if(!d)d=AL[key]={kind:'mid',mid:m.mid,cid,name:msg.name||m.mid,keys:[],units:{},mcount:0};
- for(const k of fields){
-  const v=m[k];
-  if(k===key){console.warn('RTDB BV/MID collision',k);continue;}
-  let b=AL[k];
-  if(b&&(b.kind!=='bv'||b.native_bv||b.cid!==cid||b.source_mid!==m.mid)){console.warn('RTDB BV collision',k);continue;}
-  if(b&&m.ts<=b.last_ts)continue;
-  if(!d.keys.includes(k))d.keys.push(k);d[k]=v;
-  if(!b)b=AL[k]={kind:'bv',name:k,mid:k,cid,source_mid:m.mid,keys:['value'],mcount:0};
-  if(units){b.unit=units[k];d.units[k]=units[k];}
-  b.value=v;b.ts=m.ts;b.last_ts=m.ts;b.mcount++;
-  notify('obs.live.metric',{mid:k,kind:'bv'});
- }
- d.ts=Math.max(d.ts||0,m.ts);d.last_ts=d.ts;d.mtype=m.type;d.mcount++;
- notify('obs.live.metric',{mid:key,kind:'mid'});
+ return {AL,BV,groups:core.groups,clear,close,receive};
 }
-return {AL,BV,groups,clear,receive};
-}
-globalThis.OBS_RTDB_CONTEXT=Object.freeze({create:createContext,unitFor:channelUnit});
-const primary=createContext((event,payload)=>IRIS_EE.emit(event,payload));
+globalThis.OBS_RTDB_CONTEXT=Object.freeze({create:createContext,unitFor:(_name,explicit)=>typeof explicit==='string'?explicit:''});
+const primary=createContext((event,payload)=>IRIS_EE.emit(event,payload),async mid=>{
+ const url=OBS_WS.state().url;
+ const target=CORE_CONNECTION.primary();
+ const mode=['JANUS','S3'].includes(String(target?.type).toUpperCase())?'janus':'hermes';
+ const id='/RTDB/'+mid;
+ try{return await CORE_FFDB.open(url,mode,OBS_WS).get(id);}
+ catch(error){if(error.message==='Document not found: '+id)return null;throw error;}
+});
 globalThis.OBS_LIVE_RTDB={AL:primary.AL,BV:primary.BV,groups:primary.groups};globalThis.BV=primary.BV;
 OBS_WS.subscribe(e=>{
  primary.receive(e);

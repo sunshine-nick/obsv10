@@ -264,7 +264,18 @@
       EE.on(name, reaction);
       registered.push([name, reaction]);
     };
-    bind("obs.live.metric",event=>{if(inst.alive&&event.kind==="bv"&&event.mid===mid&&!inst._loading[mid])onDrdy(inst,mid);});
+    bind(mid+".drdy",()=>{
+      if(!inst.alive)return;
+      if(inst._loading[mid]==="waiting"){
+        inst._loading[mid]="requested";
+        if(EE.emit(mid+".ghist")===false)inst._loading[mid]="waiting";
+      }else if(!inst._loading[mid])onDrdy(inst,mid);
+    });
+    bind(mid+".ghrdy",payload=>{
+      if(!inst.alive||inst._loading[mid]!=="requested")return;
+      onGhrdy(inst,mid,V10.historyRows(payload,Object.keys(inst.map[mid])));
+      delete inst._loading[mid];onDrdy(inst,mid);
+    });
     bind("obs.live.reset",()=>{if(inst.alive)inst.destroy();});
     inst._bound[mid] = 1;
     inst._unsub.push(() => {
@@ -341,7 +352,7 @@
     const xs = [];
     const ys = [];
 
-    const nowMs = AL[mid].ts < 1e11 ? AL[mid].ts*1000 : AL[mid].ts;
+    const nowMs = AL[mid].last_ts < 1e11 ? AL[mid].last_ts*1000 : AL[mid].last_ts;
     
     if (!inst.endMs || nowMs > inst.endMs) inst.endMs = nowMs;
 
@@ -367,7 +378,7 @@
 
     if (!idxs.length && !inst._liveSkipped) {
       console.info("[ChartGen3] live event has no plot samples", mid,
-        { keys, mapped: Object.keys(inst.map[mid]), ts: AL[mid].ts });
+        { keys, mapped: Object.keys(inst.map[mid]), ts: AL[mid].last_ts });
       inst._liveSkipped = true;
     }
 
@@ -507,8 +518,7 @@
       for (const mid in inst.mids) {
         if(inst.profiles[mid])onDrdy(inst,mid);
         if(!inst.map[mid])continue;
-        inst._loading[mid]=true;
-        V10.history(mid,Object.keys(inst.map[mid])).then(rows=>{if(inst.alive)onGhrdy(inst,mid,rows);},error=>log("History unavailable: "+mid,error)).finally(()=>{delete inst._loading[mid];if(inst.alive&&AL[mid])onDrdy(inst,mid);});
+        inst._loading[mid]="waiting";
       }
 
     })();

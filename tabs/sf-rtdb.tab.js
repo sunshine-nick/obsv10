@@ -100,7 +100,8 @@ function postPacket(packet){
  schedulePackets();
 }
 function schedulePackets(){if(wake||!pending.length)return;wake=true;if(EE.emit("obs.sf.rtdb.packet",null)===false)wake=false;}
-function drainPackets(){wake=false;for(let i=0;i<64&&pending.length;i++)receivePacket(pending.shift());schedulePackets();}
+// Deliver one packet per scheduler reaction so CORE history-load events can run between packets.
+function drainPackets(){wake=false;if(pending.length)receivePacket(pending.shift());schedulePackets();}
 
 const idFor=(p,mid)=>JSON.stringify([p.id,mid]),bindingFor=(id,key)=>JSON.stringify([id,key]);
 function selected(p,mid,key){return selection.has(bindingFor(idFor(p,mid),key));}
@@ -115,7 +116,7 @@ function close(p){
  if(filter?.panel===p)closeFilter();
  active.delete(p.url);state(p,"disconnected");const old=p.socket;p.socket=null;
  if(old){old.onopen=old.onmessage=old.onerror=old.onclose=null;old.close();}
- clearSource(p);p.listeners.clear();p.context.clear();p.element.remove();
+ clearSource(p);p.listeners.clear();p.context.close();p.element.remove();
  if(currentKey===p.key)currentKey=[...active.values()].at(-1)?.key||"";
  chart.hidden=!active.size;notice.textContent="";refresh();
 }
@@ -128,10 +129,9 @@ function choose(row){
  const p={id:++nextId,key:row.key,url,target:row.target,name:row.name,element,view:element.querySelector("select"),list:element.querySelector(".values"),status:element.querySelector(".state"),sparse:element.querySelector(".sparse"),listeners:new Set(),socket:null,state:"connecting",dirty:true,complete:false,receiving:false};
  p.context=OBS_RTDB_CONTEXT.create((event,data)=>{
   p.dirty=true;if(event==="obs.live.metric"&&data.kind==="bv"){
-   const id=idFor(p,data.mid);AL[id]=p.context.AL[data.mid];sources.set(id,{panel:p,mid:data.mid});
-   EE.emit("obs.sf.chart.metric",{kind:"bv",mid:id});
+   const id=idFor(p,data.mid);if(!sources.has(id)&&[...selection.values()].some(b=>b.mid===id))chartDirty=true;AL[id]=p.context.AL[data.mid];sources.set(id,{panel:p,mid:data.mid});
   }
- });
+ },mid=>p.history.get("/RTDB/"+mid),"obs.sf.rtdb."+p.id+".");
  p.element.querySelector("h3").textContent=p.name;p.element.querySelector("h3").title=p.name;
  p.element.querySelector(".close").onclick=()=>close(p);p.view.onchange=()=>{p.dirty=true;render(p);};
  active.set(url,p);currentKey=p.key;panels.append(element);chart.hidden=false;chartDirty=true;notice.textContent="";
@@ -157,7 +157,7 @@ function receivePacket(e){
   if(typeof e.data!=="string")return;
   let m;try{m=JSON.parse(e.data);}catch(_){return;}
   if(m.event==="rtdb.snapshot.begin"){clearSource(p,true);p.context.clear();p.complete=false;p.receiving=true;p.status.textContent="Receiving current values…";}
-  else if(m.event==="rtdb.snapshot.end"){p.complete=true;p.receiving=false;for(const [key,b] of selection)if(b.panel===p&&!sources.has(b.mid))selection.delete(key);chartDirty=true;p.status.textContent=p.sparse.checked?"Live · sparse values":"Live · current values";p.dirty=true;}
+  else if(m.event==="rtdb.snapshot.end"){p.complete=true;p.receiving=false;chartDirty=true;p.status.textContent=p.sparse.checked?"Live · sparse values":"Live · current values";p.dirty=true;}
   else if(m.event==="rtdb.error")p.status.textContent=m.error||"RTDB unavailable";
   else if(m.event==="metric"){if(p.sparse.checked&&!p.receiving&&!p.complete){p.status.textContent="Sparse filter unconfirmed";return;}p.context.receive({kind:"message",message:m});if(!p.complete)p.status.textContent="Live · snapshot unconfirmed";}
  }else if(e.kind==="close"||e.kind==="error"){
@@ -203,12 +203,12 @@ function render(p){
  const shown=new Set();
  if(p.view.value==="bv")for(const g of Object.values(p.context.groups).sort((a,b)=>a.mid.localeCompare(b.mid))){
   const d=folder("group/"+g.mid,g.mid+" ("+g.members.length+")",fragment,true);
-  for(const mid of g.members){const b=db[mid];if(b?.kind==="bv"){value(d,mid,b.value,b.unit,"bv/"+mid,mid,"value");shown.add(mid);}}
+  for(const mid of g.members){const b=db[mid];if(b?.dv_local){value(d,mid,b.value,b.unit,"bv/"+mid,mid,"value");shown.add(mid);}}
  }
  for(const d of Object.values(db).sort((a,b)=>a.mid.localeCompare(b.mid))){
-  if(p.view.value==="bv"&&d.kind==="bv"&&!shown.has(d.mid))value(fragment,d.mid,d.value,d.unit,"bv/"+d.mid,d.mid,"value");
-  if(p.view.value==="mid"&&d.kind==="mid"){const f=folder("mid/"+d.mid,d.mid+" ("+d.keys.length+")",fragment,true);for(const k of d.keys)value(f,k,d[k],d.units?.[k],"mid/"+d.mid+"/"+k,k,"value");}
-  if(p.view.value==="mid"&&d.kind==="bv"&&d.native_bv)value(fragment,d.mid,d.value,d.unit,"bv/"+d.mid,d.mid,"value");
+  if(p.view.value==="bv"&&d.dv_local&&!shown.has(d.mid))value(fragment,d.mid,d.value,d.unit,"bv/"+d.mid,d.mid,"value");
+  if(p.view.value==="mid"&&!d.dv_local){const f=folder("mid/"+d.mid,d.mid+" ("+d.keys.length+")",fragment,true);for(const k of d.keys)value(f,k,db[k]?.value,d.units?.[k],"mid/"+d.mid+"/"+k,k,"value");}
+  if(p.view.value==="mid"&&d.dv_local&&d.native_bv)value(fragment,d.mid,d.value,d.unit,"bv/"+d.mid,d.mid,"value");
  }
  list.replaceChildren(fragment);
 }
@@ -219,12 +219,17 @@ function rebuildChart(){
  if(inst){minutes=inst.viewMins/60000;inst.destroy();inst=null;}plot.replaceChildren();bar.replaceChildren();
  if(!selection.size){chartStatus.textContent="Select metrics from any open RTDB";return;}
  if(!chartAdapter){
-  const events={on:(name,fn)=>EE.on(name==="obs.live.metric"?"obs.sf.chart.metric":"obs.sf.chart.reset",fn),off:(name,fn)=>EE.off(name==="obs.live.metric"?"obs.sf.chart.metric":"obs.sf.chart.reset",fn)};
-  chartAdapter=NX.createChartV10({AL,EE:events,label:id=>{const s=sources.get(id);return s?s.panel.name+"/"+s.mid:id;},
-   history:id=>{const s=sources.get(id);if(!s)throw Error("RTDB closed");return s.panel.history.get("/RTDB/"+s.mid);}});
+  const scoped=name=>{
+   if(name==="obs.live.reset")return "obs.sf.chart.reset";
+   const split=name.lastIndexOf("."),[panelId,mid]=JSON.parse(name.slice(0,split));
+   return "obs.sf.rtdb."+panelId+"."+mid+name.slice(split);
+  };
+  const events={on:(name,fn)=>EE.on(scoped(name),fn),off:(name,fn)=>EE.off(scoped(name),fn),emit:(name,v)=>EE.emit(scoped(name),v)};
+  chartAdapter=NX.createChartV10({AL,EE:events,label:id=>{const s=sources.get(id);return s?s.panel.name+"/"+s.mid:id;}});
   engine=NX.createChartEngine(chartAdapter);
  }
- const bindings=[...selection.values()].map(({mid,key})=>({mid,key}));
+ const bindings=[...selection.values()].filter(b=>sources.has(b.mid)).map(({mid,key})=>({mid,key}));
+ if(!bindings.length){chartStatus.textContent="Select metrics from any open RTDB";return;}
  try{
   const desc=NX.defaultChart(bindings,chartAdapter,engine);if(!desc)throw Error("No numeric series selected");
   const div=document.createElement("div");div.style.cssText="width:100%;height:100%";plot.append(div);chartStatus.textContent="";

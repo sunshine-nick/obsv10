@@ -72,7 +72,7 @@
   function updateDevices(){
     const names=new Map();
     for(const d of [...CORE_CONNECTION.expected(),...CORE_CONNECTION.rows()])if(d.cid)names.set(d.cid,d.name||d.id||d.cid);
-    const ids=[...new Set(Object.values(OBS_LIVE_RTDB.AL).filter(d=>d.kind==='bv').map(d=>d.cid))].sort((a,b)=>(names.get(a)||a).localeCompare(names.get(b)||b));
+    const ids=[...new Set(Object.values(OBS_LIVE_RTDB.AL).filter(d=>d.dv_local).map(d=>d.cid))].sort((a,b)=>(names.get(a)||a).localeCompare(names.get(b)||b));
     if(device&&!ids.includes(device))device='';
     const options=[['','All devices'],...ids.map(cid=>[cid,(names.get(cid)||cid)+' ('+cid+')'])];
     if(JSON.stringify(options)!==filter.dataset.options){filter.replaceChildren(...options.map(([value,label])=>new Option(label,value)));filter.dataset.options=JSON.stringify(options);}
@@ -87,7 +87,7 @@
     return ['series','mission'].includes(v?.form)||!!v&&typeof v==='object'&&Number.isFinite(v.start_ts)&&Number.isFinite(v.interval)&&Number.isInteger(v.count)&&v.count>0&&Object.hasOwn(v,'P00');
   }
   function numericKeys(mid){
-    if(['series','mission'].includes(OBS_LIVE_RTDB.AL[mid]?.form))return ['series'];
+    if(['series','mission'].includes(OBS_LIVE_RTDB.AL[mid]?.value?.form))return ['series'];
     if(isProfile(mid))return [];
     const value=OBS_LIVE_RTDB.AL[mid]?.value;
     return value!==null&&typeof value==='object'?Object.keys(value).filter(k=>Number.isFinite(value[k])):Number.isFinite(value)?['value']:[];
@@ -258,16 +258,16 @@
   }
   function updateSeriesRow(entry,doc){
     const v=doc.value;
-    entry.summary.textContent=' '+(doc.form==='mission'?'MissionBV':'SeriesBV')+' ['+v.count+'] '+doc.unit;
-    entry.row.title=doc.form==='mission'?'Start: '+new Date(v.start_ts).toLocaleString()+' · interval: '+v.interval+' s':'Ordered sequence · '+v.count+' values';
+    entry.summary.textContent=' '+(doc.value?.form==='mission'?'MissionBV':'SeriesBV')+' ['+v.count+'] '+doc.unit;
+    entry.row.title=doc.value?.form==='mission'?'Start: '+new Date(v.start_ts).toLocaleString()+' · interval: '+v.interval+' s':'Ordered sequence · '+v.count+' values';
   }
   function addDocument(mid, parent=list, registry=documents) {
     if (registry.has(mid)) return;
     const doc = OBS_LIVE_RTDB.AL[mid];
-    if(!doc||doc.kind!==view||(view==='bv'&&device&&doc.cid!==device))return;
+    if(!doc||(doc.dv_local?'bv':'mid')!==view||(view==='bv'&&device&&doc.cid!==device))return;
     if(view==='bv'){
       const row=document.createElement('div');row.className='dc-rtdb-doc semantic';
-      if(['series','mission'].includes(doc.form)){
+      if(['series','mission'].includes(doc.value?.form)){
         row.classList.add('profile');
         const label=document.createElement('span');label.className='dc-rtdb-key';label.textContent=mid;
         const summary=document.createElement('span');summary.className='dc-rtdb-value';
@@ -295,7 +295,7 @@
     }
     if (typeof doc.view_live_only !== 'boolean') doc.view_live_only = true;
     if (typeof doc.view_units !== 'boolean') doc.view_units = true;
-    const node = makeNode(mid, () => OBS_LIVE_RTDB.AL[mid], doc, true);
+    const node = makeNode(mid, () => {const d=OBS_LIVE_RTDB.AL[mid];return {...d,...Object.fromEntries(d.keys.map(k=>[k,OBS_LIVE_RTDB.AL[k]?.value])),ts:d.last_ts};}, doc, true);
     updateDocumentLabel(node,mid);
     const row = document.createElement('div');
     row.className = 'dc-rtdb-doc';
@@ -348,7 +348,7 @@
   }
   function visibleMember(mid){
     const doc=OBS_LIVE_RTDB.AL[mid];
-    return doc?.kind==='bv'&&(!device||doc.cid===device);
+    return doc?.dv_local&&(!device||doc.cid===device);
   }
   function grouped(mid){
     return view==='bv'&&Object.values(OBS_LIVE_RTDB.groups).some(g=>g.members.includes(mid));
@@ -396,7 +396,7 @@
     }else if(!documents.has(mid)){addDocument(mid);return;}
     const doc=OBS_LIVE_RTDB.AL[mid];
     for(const node of entries(mid)){
-    if(view==='bv'&&Boolean(node.series)!==(['series','mission'].includes(doc.form))){selected.delete(mid);delete doc.view_chart_keys;redrawTree();IRIS_EE.emit('obs.chart.selection');return;}
+    if(view==='bv'&&Boolean(node.series)!==(['series','mission'].includes(doc.value?.form))){selected.delete(mid);delete doc.view_chart_keys;redrawTree();IRIS_EE.emit('obs.chart.selection');return;}
     if(node.series){updateSeriesRow(node,doc);continue;}
     if(node.semantic){
       const n=node.node,v=n.read();

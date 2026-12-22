@@ -28,15 +28,15 @@
    }
   }catch(_){}
  }
- await require("./tabs/about.tab.js");
- await require("./core/units.js");
- await require("./core/live-rtdb.browser.js");
- await require("./tabs/operations.tab.js");
- await require("./tabs/devcon/eventlog.panel.js");
- await require("./tabs/devcon/rtdb.tree.panel.js");
  await require("./core/ffdb-transport.browser.js");
  await require("./core/ffdb-client.browser.js");
  CORE_FFDB.configure(OBS_WS,url=>CORE_CONNECTION.servers().find(s=>new URL(s.url).href===url)?.cid||"");
+ globalThis.CORE_RTDB=await import("./core/rtdb.js");
+ await require("./core/live-rtdb.browser.js");
+ await require("./tabs/about.tab.js");
+ await require("./tabs/operations.tab.js");
+ await require("./tabs/devcon/eventlog.panel.js");
+ await require("./tabs/devcon/rtdb.tree.panel.js");
  const updateStatus=document.getElementById("doc-updates");
  let documentUpdates=0;
  CORE_FFDB.subscribeChanges(change=>{
