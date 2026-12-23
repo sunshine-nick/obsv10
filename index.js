@@ -56,6 +56,8 @@
  await require("./tabs/console.tab.js");
  await require("./tabs/chartgen3/chartgen3.tab.js");
  await require("./tabs/frb/frb.v10.js");
+ await require("./tabs/calibration/calibration.math.js");
+ await require("./tabs/calibration/calibration.tab.js");
 }catch(e){document.getElementById("tabcontent").textContent=String(e);console.error(e);}})();
 
 
