@@ -1,7 +1,7 @@
 // Platform binding: all metric interpretation and history ownership belong to CORE.
 (function(){
 'use strict';
-function createContext(notify=()=>{},getHistory=()=>Promise.resolve(null),prefix=''){
+function createContext(notify=()=>{},getHistory=()=>Promise.resolve(null),prefix='',decimation=6){
  const AL=Object.create(null),registered=new Map();
  const name=n=>prefix+n;
  const events={
@@ -9,7 +9,7 @@ function createContext(notify=()=>{},getHistory=()=>Promise.resolve(null),prefix
   off(n,fn){IRIS_EE.off(name(n),fn);registered.get(n)?.delete(fn);},
   emit(n,v){return IRIS_EE.emit(name(n),v);}
  };
- const core=CORE_RTDB.createRTDB({events,state:{AL},remoteHistory:true,config:{rtdb:{history_size:10080,decimation:6,flush_samples:20},ffdb:{enabled:false}}});
+ const core=CORE_RTDB.createRTDB({events,state:{AL},remoteHistory:true,config:{rtdb:{history_size:10080,decimation,flush_samples:20},ffdb:{enabled:false}}});
  const BV=new Proxy(Object.create(null),{get(_,mid){return AL[mid]?.dv_local?AL[mid].value:undefined;}});
  events.on('rtdb.remote.load',request=>{
   Promise.resolve().then(()=>getHistory(request.mid)).then(
