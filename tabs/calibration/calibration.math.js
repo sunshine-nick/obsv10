@@ -1,0 +1,47 @@
+// Calibration math; no transport, RTDB or UI dependencies.
+(function(root){
+'use strict';
+function twoPoint(rawLow,rawHigh,low,high){
+ if(![rawLow,rawHigh,low,high].every(Number.isFinite)||rawHigh<=rawLow||high<=low)throw Error('Two increasing reference points are required');
+ const slope=(high-low)/(rawHigh-rawLow);return {slope,offset:low-slope*rawLow};
+}
+function correct(v,c){return c.slope*v+c.offset;}
+function stats(pairs,c){
+ if(!pairs.length)return null;
+ const errors=pairs.map(p=>correct(p.raw,c)-p.ref),n=errors.length;
+ const bias=errors.reduce((s,v)=>s+v,0)/n;
+ const mean=pairs.reduce((s,p)=>s+p.ref,0)/n;
+ const sst=pairs.reduce((s,p)=>s+(p.ref-mean)**2,0),sse=errors.reduce((s,v)=>s+v*v,0);
+ return {n,bias,rms:Math.sqrt(sse/n),max:errors.reduce((m,v)=>Math.max(m,Math.abs(v)),0),r2:sst>0?1-sse/sst:null};
+}
+function fit(pairs){
+ if(pairs.length<3)throw Error('At least three paired points are required');
+ const n=pairs.length,mx=pairs.reduce((s,p)=>s+p.raw,0)/n,my=pairs.reduce((s,p)=>s+p.ref,0)/n;
+ let xx=0,xy=0,yy=0;for(const p of pairs){const x=p.raw-mx,y=p.ref-my;xx+=x*x;xy+=x*y;yy+=y*y;}
+ if(xx<=0||yy<=0)throw Error('Both sensors need a varying temperature');
+ const slope=xy/xx;if(slope<=0)throw Error('Positive temperature correlation required');
+ const c={slope,offset:my-slope*mx};return {...c,...stats(pairs,c)};
+}
+// Pair target observations to the reference by timestamp, interpolating only
+// inside a short bracket. Never extrapolate or bridge a long data outage.
+function pair(target,reference,refCal,start,end,maxGap){
+ const out=[];let j=0;
+ for(const a of target){if(a.t<start||a.t>end)continue;
+  while(j+1<reference.length&&reference[j+1].t<=a.t)j++;
+  const lo=reference[j],hi=reference[j+1];if(!lo||lo.t<start||lo.t>a.t)continue;
+  let raw;
+  if(lo.t===a.t)raw=lo.v;
+  else if(hi&&hi.t<=end&&hi.t-lo.t<=maxGap)raw=lo.v+(hi.v-lo.v)*(a.t-lo.t)/(hi.t-lo.t);
+  else continue;
+  out.push({t:a.t,raw:a.v,ref:correct(raw,refCal)});
+ }return out;
+}
+function points(trace,doc){
+ const map=new Map();const ms=t=>t<1e11?t*1000:t;
+ if(trace)for(let i=0;i<trace.x.length;i++)if(Number.isFinite(trace.x[i])&&Number.isFinite(trace.y[i]))map.set(ms(trace.x[i]),trace.y[i]);
+ if(Number.isFinite(doc?.last_ts)&&Number.isFinite(doc?.value))map.set(ms(doc.last_ts),doc.value);
+ return [...map].sort((a,b)=>a[0]-b[0]).map(([t,v])=>({t,v}));
+}
+const api={twoPoint,correct,stats,fit,pair,points};
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.CALIBRATION_MATH=Object.freeze(api);
+})(globalThis);
