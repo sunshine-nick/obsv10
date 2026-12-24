@@ -21,7 +21,10 @@
       flex-wrap: wrap; padding: 8px 14px; background: var(--bg2);
       border-bottom: 1px solid var(--border); font-size: var(--fs_header); }
     header strong { color: var(--acc3); }
-    #primary-status { color: var(--text2); }
+    #primary-status { color: var(--text2); margin-left: auto; }
+    header button { background: var(--acc); color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+    header button:hover { background: var(--acc2); }
     main { flex: 1; min-height: 0; overflow: hidden; }
     .tab-panel.active { height: 100%; min-height: 0; overflow: hidden; }
     .tab-panel { font-size: var(--fs_panel); color: var(--text); }
@@ -34,7 +37,7 @@
   </style>
 </head>
 <body>
-  <header><strong id="host-title">capioCOR AppHost</strong><span id="primary-status" role="status">Starting CORE…</span></header>
+  <header><strong id="host-title">capioCOR AppHost</strong><span id="primary-status" role="status">Starting CORE…</span><button id="reload-btn" type="button" title="Reload page">Reload</button></header>
   <main id="tabcontent"><div id="host-message" role="status">Loading application…</div></main>
   <script src="./apphost.js"></script>
 </body>
