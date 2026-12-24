@@ -27,6 +27,10 @@ host.innerHTML=`<style>
 .calapp .fields label{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .calapp .fields label span{min-width:125px}.calapp .connurl{width:min(360px,100%)}
 .calapp .note{color:var(--acc3);min-height:1.3em}
+.calapp .cal-table th,.calapp .cal-table td{padding:5px 3px}
+.calapp .cal-table input[type=checkbox]{accent-color:var(--acc3);cursor:pointer;width:16px;height:16px;margin:0;vertical-align:middle}
+.calapp .cal-table input:disabled{cursor:default}
+.calapp .cal-table td:nth-child(2),.calapp .cal-table td:last-child,.calapp .cal-table th:nth-child(2),.calapp .cal-table th:last-child{text-align:center}
 .calapp .rangebar{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .calapp .rangebar button[aria-pressed=true]{background:var(--acc3)}
 .calapp .range-text{font-size:.85em;margin-left:4px}
@@ -46,8 +50,9 @@ const palette=['#ff8b38','#39b9d1','#4dbb78','#d48abd','#b6b846'];
 const blank=()=>Object.create(null);
 let session=null,seq=0,dirty=true,plotReady=false,endpoint='ws://192.168.16.199:8081/ws',carrier='d0';
 const selected='temp3',reference={slope:1,offset:0};
-let minutes=60,customRange=null,rangeRevision=0,fitWindow=null,fits=blank(),fitPairs=blank();
-function resetCalibration(){fitWindow=null;fits=blank();fitPairs=blank();customRange=null;rangeRevision++;}
+let minutes=60,customRange=null,rangeRevision=0,fits=blank();
+let calibrationTable=null;
+function resetCalibration(){fits=blank();customRange=null;rangeRevision++;}
 function selectedWindow(){return M.windowFor(latestTime()||Date.now(),minutes,customRange);}
 function describeWindow(w){return new Date(w.start).toLocaleString()+' – '+new Date(w.end).toLocaleString();}
 function setRange(n){minutes=n;customRange=null;rangeRevision++;dirty=true;update();}
@@ -138,14 +143,41 @@ function table(head,rows){
  const body=t.createTBody();for(const row of rows){const tr=body.insertRow();for(const value of row)tr.insertCell().textContent=value;}
  results.replaceChildren(t);
 }
-function doFit(){
+function doFit(mid){
  if(!session||!temperatures().includes(selected)){say('Connect and wait for temp3 reference data');return;}
- const window=selectedWindow(),out=blank(),pairs=blank(),errors=[];
- for(const mid of temperatures().filter(m=>m!==selected)){
-  try{const p=M.pair(allPoints(mid),allPoints(selected),reference,window.start,window.end,180000);out[mid]=M.fit(p);pairs[mid]=p;}catch(e){errors.push(mid+': '+e.message);}
+ const window=selectedWindow();
+ try{
+  const pairs=M.pair(allPoints(mid),allPoints(selected),reference,window.start,window.end,180000);
+  fits[mid]=M.fitChannel(fits[mid],pairs,window);
+  say(mid+' calculated · '+describeWindow(window));
+ }catch(e){say(mid+': '+e.message+(fits[mid]?' · previous result retained':''));}
+ dirty=true;update();
+}
+function renderCalibrationTable(mids){
+ // Keep the input elements stable while live metric updates redraw the plots.
+ const ordered=[...(mids.includes(selected)?[selected]:[]),...mids.filter(mid=>mid!==selected)];
+ if(!calibrationTable||calibrationTable.ids.join()!==ordered.join()||calibrationTable.table.parentNode!==results){
+  const t=document.createElement('table');t.className='cal-table';
+  const h=t.createTHead().insertRow();
+  for(const name of ['MID','Calc','Slope','Offset °C','R² %','N','Apply']){const th=document.createElement('th');th.textContent=name;h.append(th);}
+  const rows=new Map(),body=t.createTBody();
+  for(const mid of ordered){
+   const tr=body.insertRow(),cells=Array.from({length:7},()=>tr.insertCell());cells[0].textContent=mid;
+   if(mid===selected){cells[1].textContent='Ref';cells[2].textContent='1.0000';cells[3].textContent='0.000';cells[4].textContent=cells[5].textContent=cells[6].textContent='—';continue;}
+   const calc=document.createElement('input');calc.type='checkbox';calc.setAttribute('aria-label','Calculate '+mid);
+   calc.onchange=()=>{if(calc.checked){calc.checked=false;doFit(mid);}};
+   const apply=document.createElement('input');apply.type='checkbox';apply.setAttribute('aria-label','Apply '+mid+' locally');
+   apply.onchange=()=>{if(fits[mid]){fits[mid].applied=apply.checked;dirty=true;update();}};
+   cells[1].append(calc);cells[6].append(apply);rows.set(mid,{calc,apply,cells});
+  }
+  calibrationTable={table:t,ids:ordered,rows};results.replaceChildren(t);
  }
- fits=out;fitPairs=pairs;fitWindow=Object.keys(fits).length?{...window}:null;
- say(errors.length?errors.join('; '):'Regression complete. Corrections are local only.');dirty=true;update();
+ for(const [mid,{calc,apply,cells}] of calibrationTable.rows){
+  const c=fits[mid];calc.disabled=!mids.includes(selected);apply.disabled=!c;apply.checked=c?.applied===true;
+  cells[2].textContent=fixed(c?.slope,6);cells[3].textContent=fixed(c?.offset,4);
+  cells[4].textContent=fixed(c?.r2==null?null:100*c.r2,2);cells[5].textContent=c?.n??'—';
+  cells[0].title=c?describeWindow(c.window):'';
+ }
 }
 function exportCoefficients(){
  if(!session||!Object.keys(fits).length){say('Connect and calculate regression before exporting');return;}
@@ -162,10 +194,9 @@ function showControls(){
   button('Connect',connect);button('Disconnect',disconnect);
   hint('Connect directly to the discovered Dryad. Select a range to inspect history. Matching history from the connected primary is copied once, then live data comes from WS2.');
  }else if(mode.value==='regression'){
-  hint('Reference: temp3 (slope 1, offset 0). Select the raw chart range, then calculate regression. Repeat without changing Dryad.');
-  button('Calculate regression',doFit);
+  hint('Select the time range. Calc fits one sensor to temp3; Apply switches its local correction on or off.');
  }else{
-  hint('Select a historical or live time range to check the existing coefficients. No refitting.');
+  hint('Select a historical or live time range to verify the locally applied corrections. No refitting.');
   button('Export coefficients',exportCoefficients);
   hint('Export only; driver write-back is not enabled.');
  }
@@ -192,7 +223,7 @@ function plot(index,title,traces,xTitle,yTitle,window=null){
   });
  }
 }
-function line(mid,points,cal,index){return {name:mid,x:points.map(p=>p.t),y:points.map(p=>cal?M.correct(p.v,cal):p.v),type:'scatter',mode:'lines+markers',line:{color:palette[index%palette.length]},marker:{size:3},connectgaps:false};}
+function line(mid,points,cal,index){return {name:mid,x:points.map(p=>p.t),y:points.map(p=>M.localValue(p.v,cal)),type:'scatter',mode:'lines+markers',line:{color:palette[index%palette.length]},marker:{size:3},connectgaps:false};}
 function update(){
  if(!host.classList.contains('active')||!dirty)return;dirty=false;
  const mids=temperatures(),window=selectedWindow();
@@ -201,31 +232,32 @@ function update(){
  const interaction=q('.interaction');interaction.classList.remove('wide','tall');
  for(const cell of cells){cell.hidden=true;cell.classList.remove('wide','tall');}
  const raw=mids.map((mid,i)=>line(mid,M.inWindow(allPoints(mid),window),null,i));
- // Regression view applies coefficients only from the chosen fit window onward.
- // Verification can independently evaluate the selected window with frozen coefficients.
- const min=mode.value==='verification'?-Infinity:fitWindow?.start??Infinity;
- const corrected=fitWindow?mids.filter(mid=>mid===selected||fits[mid]).map(mid=>line(mid,M.inWindow(allPoints(mid),window,min),mid===selected?reference:fits[mid],mids.indexOf(mid))):[];
+ // The local view has all sensors, with only checked results applied to
+ // samples in the current display window. Raw history is never modified.
+ const corrected=mids.map((mid,i)=>line(mid,M.inWindow(allPoints(mid),window),fits[mid],i));
  if(mode.value==='connection'){
   interaction.querySelector('h3').textContent='Connection and live metrics';interaction.classList.add('tall');
   cells[0].classList.add('tall');plot(0,'Temperature history',raw,'Time','°C',window);
   table(['MID','Temperature °C','History'],mids.map(mid=>[mid,fixed(session.context.AL[mid].value,3),session.imported.has(mid)?'Primary':'WS2']));
  }else if(mode.value==='regression'){
-  interaction.querySelector('h3').textContent=fitWindow?'Regression · '+describeWindow(fitWindow):'Regression coefficients';
+  interaction.querySelector('h3').textContent='Regression coefficients';
   plot(0,'Uncorrected temperatures',raw,'Time','°C',window);
-  const traces=[];let i=0;
-  for(const [mid,p] of Object.entries(fitPairs)){const color=palette[i++%palette.length],c=fits[mid],x=p.map(a=>a.raw);traces.push({name:mid,x,y:p.map(a=>a.ref),type:'scatter',mode:'markers',marker:{color,size:4}});const limits=[Math.min(...x),Math.max(...x)];traces.push({name:mid+' fit',x:limits,y:limits.map(v=>M.correct(v,c)),type:'scatter',mode:'lines',line:{color},showlegend:false});}
+  const traces=[];
+  for(const [mid,c] of Object.entries(fits)){const color=palette[mids.indexOf(mid)%palette.length]||palette[0],p=c.pairs,x=p.map(a=>a.raw);traces.push({name:mid,x,y:p.map(a=>a.ref),type:'scatter',mode:'markers',marker:{color,size:4}});const limits=[Math.min(...x),Math.max(...x)];traces.push({name:mid+' fit',x:limits,y:limits.map(v=>M.correct(v,c)),type:'scatter',mode:'lines',line:{color},showlegend:false});}
   plot(1,'Sensor regression',traces,'Raw sensor °C','Reference °C');
-  plot(2,'Corrected temperatures',corrected,'Time','°C',window);
-  table(['MID','Slope','Offset °C','R² %','N'],[[selected||'Reference',fixed(reference?.slope,6),fixed(reference?.offset),'—','—'],...Object.entries(fits).map(([mid,c])=>[mid,fixed(c.slope,6),fixed(c.offset),fixed(c.r2===null?null:100*c.r2,2),c.n])]);
+  plot(2,'Local temperatures',corrected,'Time','°C',window);
+  renderCalibrationTable(mids);
  }else{
-  interaction.querySelector('h3').textContent=fitWindow&&window.start<=fitWindow.end&&window.end>=fitWindow.start?'Verification · includes fit interval':'Independent verification';
-  const traces=[],rows=[];let i=0;
-  if(fitWindow)for(const [mid,c] of Object.entries(fits)){
+  const active=Object.entries(fits).filter(([mid,c])=>c.applied);
+  const overlap=active.some(([mid,c])=>window.start<=c.window.end&&window.end>=c.window.start);
+  interaction.querySelector('h3').textContent=!active.length?'Verification · no applied corrections':overlap?'Verification · includes fit interval':'Independent verification';
+  const traces=[],rows=[];
+  for(const [mid,c] of active){
    const pairs=M.pair(allPoints(mid),allPoints(selected),reference,window.start,window.end,180000),s=M.stats(pairs,c);
-   traces.push({name:mid,x:pairs.map(p=>p.t),y:pairs.map(p=>M.correct(p.raw,c)-p.ref),type:'scatter',mode:'lines+markers',line:{color:palette[i++%palette.length]}});
+   traces.push({name:mid,x:pairs.map(p=>p.t),y:pairs.map(p=>M.correct(p.raw,c)-p.ref),type:'scatter',mode:'lines+markers',line:{color:palette[mids.indexOf(mid)%palette.length]||palette[0]}});
    if(s)rows.push([mid,fixed(s.r2===null?null:s.r2*100,2),fixed(s.bias,3),fixed(s.rms,3),fixed(s.max,3),s.n]);
   }
-  plot(0,'Residual error',traces,'Time','°C',window);plot(1,'Corrected temperatures',corrected,'Time','°C',window);plot(2,'Uncorrected temperatures',raw,'Time','°C',window);
+  plot(0,'Residual error',traces,'Time','°C',window);plot(1,'Local temperatures',corrected,'Time','°C',window);plot(2,'Uncorrected temperatures',raw,'Time','°C',window);
   table(['MID','R² %','Bias °C','RMS °C','Max °C','N'],rows);
  }
 }
