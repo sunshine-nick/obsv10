@@ -3,6 +3,7 @@
 "use strict";
 const content=document.getElementById("tabcontent");
 const status=document.getElementById("primary-status");
+document.getElementById("reload-btn").onclick=()=>location.reload();
 const apps={
  calibration:{title:"Calibration",scripts:["./tabs/calibration/calibration.math.js","./tabs/calibration/calibration.tab.js"]}
 };
