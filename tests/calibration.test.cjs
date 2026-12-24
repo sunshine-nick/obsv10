@@ -26,6 +26,29 @@ console.log('Calibration tests passed');
  for(let i=0;i<4;i++){context.receive({kind:'message',message:{event:'metric',cid:'C063WM',metrics:{mid:'d0',type:'dryad',ts:1700000000000+i*10000,temp0:20+i,u:'t'}}});await flush();}
  let traces;EE.on(prefix+'temp0.ghrdy',v=>traces=v);EE.emit(prefix+'temp0.ghist',null);await flush();
  assert.equal(traces[0].y.length,4);assert.deepEqual(Array.from(traces[0].y),[20,21,22,23]);
- assert.equal(c.OBS_LIVE_RTDB.AL.temp0,undefined);context.close();assert.equal(Object.keys(context.AL).length,0);
+ assert.equal(c.OBS_LIVE_RTDB.AL.temp0,undefined);
+ const mirror=c.OBS_RTDB_CONTEXT.create(()=>{},mid=>Promise.resolve(m.importHistory(context.AL[mid],'d0',mid,'C063WM')),'cal.mirror.',1);
+ mirror.receive({kind:'message',message:{event:'metric',cid:'C063WM',metrics:{mid:'d0',type:'dryad',ts:1700000040000,temp0:24,u:'t'}}});await flush();
+ mirror.receive({kind:'message',message:{event:'metric',cid:'C063WM',metrics:{mid:'d0',type:'dryad',ts:1700000050000,temp0:25,u:'t'}}});await flush();
+ assert.equal(mirror.AL.temp0.value,25);assert.equal(context.AL.temp0.value,23);
+ assert.equal(context.AL.temp0.metrics.length,4);assert.notEqual(mirror.AL.temp0.metrics,context.AL.temp0.metrics);
+ mirror.close();context.close();assert.equal(Object.keys(context.AL).length,0);
  console.log('Calibration shadow RTDB: independent, full acquisition history, local ghist passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
+// Selection is immutable, corrections never include earlier samples,
+// and shadow-history copies must match the discovered Dryad identity.
+const hist={_id:'/RTDB/temp13',mid:'temp13',source_mid:'d1',cid:'D1',dv_local:true,bsize:8,metrics:[{ts:1000,value:16}]};
+assert.equal(m.parentMID('d1','temp3'),'temp13');
+const imported=m.importHistory(hist,'d1','temp3','D1');
+assert.equal(imported.mid,'temp3');assert.equal(imported._id,'/RTDB/temp3');
+imported.metrics[0].value=99;assert.equal(hist.metrics[0].value,16);
+assert.equal(m.importHistory(hist,'d1','temp3','OTHER'),null);
+assert.equal(m.importHistory(hist,'d0','temp3','D1'),null);
+const sample=[{t:0,v:1},{t:1000,v:2},{t:2000,v:3},{t:3000,v:4}];
+const fitRange=m.windowFor(3000,60,{start:1000,end:2000});
+assert.deepEqual(m.inWindow(sample,fitRange),sample.slice(1,3));
+assert.deepEqual(m.inWindow(sample,{start:0,end:3000},fitRange.start),sample.slice(1));
+assert.equal(m.plotTime('2026-12-24 13:15:00'),Date.UTC(2026,11,24,13,15));
+assert.equal(m.plotTime(1700000000000),1700000000000);
+console.log('Calibration history identity, selected range and live correction window passed');
