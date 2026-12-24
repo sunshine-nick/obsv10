@@ -15,7 +15,7 @@ function run(search,endpoint){
  }
  let primary=null,notify;
  const document={title:"",getElementById(id){return elements[id]??=element();},createElement:element};
- const context=vm.createContext({document,location:{search},URLSearchParams,console:{error(){}},OBS_HOSTED_PRIMARY:endpoint,
+ const context=vm.createContext({document,location:{search,reload(){calls.push("reload");}},URLSearchParams,console:{error(){}},OBS_HOSTED_PRIMARY:endpoint,
   CORE_CONNECTION:{subscribe(fn){notify=fn;},primary:()=>primary,state:()=>({state:primary?"connected":"disconnected"}),
    connect(url){calls.push(["connect",url]);primary={name:"blackbody",url};notify();}},
   CAPIO_BROWSER_STARTUP:async()=>{calls.push("CORE startup");},
@@ -37,6 +37,7 @@ test("AppHost loads only the requested application and activates its existing ta
  assert.equal(app.elements.tabcontent.children[0].dataset.tab,"calibration");
  app.context.activateTab("calibration");
  assert.equal(app.calls.filter(c=>c==="activate").length,1);
+ app.elements["reload-btn"].onclick();assert.equal(app.calls.at(-1),"reload");
 });
 test("AppHost can run without a hosted primary and rejects unregistered application paths",async()=>{
  const standalone=run("?app=calibration",undefined);await standalone.done;
