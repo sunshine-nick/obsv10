@@ -291,20 +291,21 @@ function update(){
  const interaction=q('.interaction');interaction.classList.remove('wide','tall');
  for(const cell of cells){cell.hidden=true;cell.classList.remove('wide','tall');}
  const raw=mids.map((mid,i)=>line(mid,M.inWindow(allPoints(mid),window),null,i));
- // The local view has all sensors, with only checked results applied to
- // samples in the current display window. Raw history is never modified.
- const corrected=mids.map((mid,i)=>line(mid,M.inWindow(allPoints(mid),window),fits[mid],i));
+ // Show only the reference and successfully fitted, applied channels.
+ // Until Apply is selected the corrected chart is empty.
+ const hasApplied=mids.some(mid=>fits[mid]?.applied);
+ const corrected=hasApplied?mids.flatMap((mid,i)=>mid===selected||fits[mid]?.applied?[line(mid,M.inWindow(allPoints(mid),window),fits[mid],i)]:[]):[];
  if(mode.value==='connection'){
   interaction.querySelector('h3').textContent='Connection and live metrics';interaction.classList.add('tall');
   cells[0].classList.add('tall');plot(0,'Temperature history',raw,'Time','°C',window);
   table(['MID','Temperature °C','History'],mids.map(mid=>[mid,fixed(session.context.AL[mid].value,3),session.imported.has(mid)?'Primary':'WS2']));
  }else if(mode.value==='regression'){
   interaction.querySelector('h3').textContent='Regression coefficients';
-  plot(0,'Uncorrected temperatures',raw,'Time','°C',window);
+  plot(0,'UNCORRECTED main RTDB',raw,'Time','°C',window);
   const traces=[];
   for(const [mid,c] of Object.entries(fits)){const color=palette[mids.indexOf(mid)%palette.length]||palette[0],p=c.pairs,x=p.map(a=>a.raw);traces.push({name:mid,x,y:p.map(a=>a.ref),type:'scatter',mode:'markers',marker:{color,size:4}});const limits=[Math.min(...x),Math.max(...x)];traces.push({name:mid+' fit',x:limits,y:limits.map(v=>M.correct(v,c)),type:'scatter',mode:'lines',line:{color},showlegend:false});}
   plot(1,'Sensor regression',traces,'Raw sensor °C','Reference °C');
-  plot(2,'Local temperatures',corrected,'Time','°C',window);
+  plot(2,'CORRECTED temp RTDB',corrected,'Time','°C',window);
   renderCalibrationTable(mids);
  }else{
   const active=Object.entries(fits).filter(([mid,c])=>c.applied);
@@ -316,7 +317,7 @@ function update(){
    traces.push({name:mid,x:pairs.map(p=>p.t),y:pairs.map(p=>M.correct(p.raw,c)-p.ref),type:'scatter',mode:'lines+markers',line:{color:palette[mids.indexOf(mid)%palette.length]||palette[0]}});
    if(s)rows.push([mid,fixed(s.r2===null?null:s.r2*100,2),fixed(s.bias,3),fixed(s.rms,3),fixed(s.max,3),s.n]);
   }
-  plot(0,'Residual error',traces,'Time','°C',window);plot(1,'Local temperatures',corrected,'Time','°C',window);plot(2,'Uncorrected temperatures',raw,'Time','°C',window);
+  plot(0,'Residual error',traces,'Time','°C',window);plot(1,'CORRECTED temp RTDB',corrected,'Time','°C',window);plot(2,'UNCORRECTED main RTDB',raw,'Time','°C',window);
   table(['MID','R² %','Bias °C','RMS °C','Max °C','N'],rows);
  }
 }
