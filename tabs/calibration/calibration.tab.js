@@ -316,7 +316,7 @@ function update(){
  const corrected=hasApplied?mids.flatMap((mid,i)=>mid===selected||fits[mid]?.applied?[line(mid,M.inWindow(allPoints(mid),window),fits[mid],i)]:[]):[];
  if(mode.value==='connection'){
   interaction.querySelector('h3').textContent='Connection and live metrics';interaction.classList.add('tall');
-  cells[0].classList.add('tall');plot(0,'Temperature history',raw,'Time','°C',window);
+  cells[0].classList.add('tall');plot(0,'UNCORRECTED main RTDB',raw,'Time','°C',window);
   table(['MID','Temperature °C','History'],mids.map(mid=>[mid,fixed(session.context.AL[mid].value,3),session.imported.has(mid)?'Primary':'WS2']));
  }else if(mode.value==='regression'){
   interaction.querySelector('h3').textContent='Regression coefficients';
@@ -341,7 +341,7 @@ function update(){
    traces.push({name:mid,x:pairs.map(p=>p.t),y:pairs.map(p=>M.correct(p.raw,c)-p.ref),type:'scatter',mode:'lines+markers',line:{color:palette[mids.indexOf(mid)%palette.length]||palette[0]}});
    if(s)rows.push([mid,fixed(s.r2===null?null:s.r2*100,2),fixed(s.r===null?null:s.r*100,2),fixed(s.bias,3),fixed(s.rms,3),fixed(s.max,3),s.n]);
   }
-  plot(0,'Residual error',traces,'Time','°C',window);plot(1,'CORRECTED temporary RTDB',corrected,'Time','°C',window);plot(2,'UNCORRECTED main RTDB',raw,'Time','°C',window);
+  plot(0,'UNCORRECTED main RTDB',raw,'Time','°C',window);plot(1,'Residual error',traces,'Time','°C',window);plot(2,'CORRECTED temporary RTDB',corrected,'Time','°C',window);
   table(['MID','R² %','Pearson %','Bias °C','RMS °C','Max °C','N'],rows);
  }
 }
