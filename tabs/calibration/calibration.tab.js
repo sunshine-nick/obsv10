@@ -30,7 +30,7 @@ host.innerHTML=`<style>
 .calapp .cal-table th,.calapp .cal-table td{padding:5px 3px}
 .calapp .cal-table input[type=checkbox]{accent-color:var(--acc3);cursor:pointer;width:16px;height:16px;margin:0;vertical-align:middle}
 .calapp .cal-table input:disabled{cursor:default}
-.calapp .cal-table td:nth-child(2),.calapp .cal-table td:last-child,.calapp .cal-table th:nth-child(2),.calapp .cal-table th:last-child{text-align:center}
+.calapp .cal-table td:nth-child(2),.calapp .cal-table td:nth-child(7),.calapp .cal-table td:last-child,.calapp .cal-table th:nth-child(2),.calapp .cal-table th:nth-child(7),.calapp .cal-table th:last-child{text-align:center}
 .calapp .rangebar{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .calapp .rangebar button[aria-pressed=true]{background:var(--acc3)}
 .calapp .range-text{font-size:.85em;margin-left:4px}
@@ -51,7 +51,7 @@ const blank=()=>Object.create(null);
 let session=null,seq=0,dirty=true,plotReady=false,endpoint='ws://192.168.16.199:8081/ws',carrier='d0';
 const selected='temp3',reference={slope:1,offset:0};
 let minutes=60,customRange=null,rangeRevision=0,fits=blank();
-let calibrationTable=null;
+let calibrationTable=null,recordSeq=0;
 function resetCalibration(){fits=blank();customRange=null;rangeRevision++;}
 function selectedWindow(){return M.windowFor(latestTime()||Date.now(),minutes,customRange);}
 function describeWindow(w){return new Date(w.start).toLocaleString()+' – '+new Date(w.end).toLocaleString();}
@@ -73,9 +73,9 @@ function connect(){
  disconnect();resetCalibration();say('');
  const s={url:url.href,prefix:'obs.calibration.'+(++seq)+'.',state:'connecting',carrier:carrier.trim(),cid:null,historyHandlers:new Map(),pendingHistory:new Set(),traces:blank(),socket:null};
  session=s;status.textContent='Connecting…';
- // The current primary is only a history source. Live data never uses it.
+ // The primary supplies history and calibration records, never live calibration data.
  s.primary=globalThis.CORE_CONNECTION?.primary()||null;
- s.imported=new Set();
+ s.imported=new Set();s.stored=blank();s.asked=new Set();s.recordJobs=new Map();
  s.context=OBS_RTDB_CONTEXT.create((event,data)=>{
   if(session!==s)return;dirty=true;
   if(event==='obs.live.metric'&&data.kind==='bv'){
@@ -132,6 +132,60 @@ EE.on('obs.calibration.socket',({s,kind,data})=>{
  }else{disconnect();say('WS2 connection closed. Reconnect in Connection mode.');}
  dirty=true;
 },null);
+// The central record is read/written through the existing primary WS.
+// No calibration management messages are sent to the Dryad WS2.
+function primaryAvailable(s){
+ const state=globalThis.OBS_WS?.state();
+ return !!s?.primary&&state?.state==='connected'&&new URL(state.url).href===new URL(s.primary.url).href;
+}
+function recordRequest(s,kind,mids){
+ if(!primaryAvailable(s))return false;
+ const request='calibration:'+s.prefix+(++recordSeq),byParent=blank();
+ const rows=mids.map(mid=>{
+  const parent=M.parentMID(s.carrier,mid);byParent[parent]=mid;
+  const row={mid:parent,cid:s.cid,carrier:s.carrier};
+  if(kind==='set'){const c=fits[mid];row.slope=c.slope;row.offset=c.offset;}
+  return row;
+ });
+ s.recordJobs.set(request,{kind,mids,byParent,started:Date.now()});
+ if(!OBS_WS.send(JSON.stringify({event:'rtdb.calibration.'+kind,request,rows}))){s.recordJobs.delete(request);return false;}
+ return true;
+}
+function savedEqual(mid){
+ const a=session?.stored[mid],b=fits[mid];return !!a&&!!b&&a.slope===b.slope&&a.offset===b.offset;
+}
+function saving(mid){return !!session&&[...session.recordJobs.values()].some(j=>j.kind==='set'&&j.mids.includes(mid));}
+function saveResult(mid){
+ if(!session||!fits[mid]||saving(mid)||savedEqual(mid))return;
+ if(recordRequest(session,'set',[mid]))say('Saving '+mid+' to the primary RTDB…');
+ else say('Connect to the primary server to save coefficients');
+ dirty=true;update();
+}
+function requestRecords(){
+ const s=session;if(!s)return;
+ for(const [request,job] of s.recordJobs)if(Date.now()-job.started>15000){
+  s.recordJobs.delete(request);if(job.kind==='set')say('No save confirmation from the primary server');
+  dirty=true;
+ }
+ if(!primaryAvailable(s)||!s.cid)return;
+ const mids=temperatures().filter(mid=>mid!==selected&&!s.asked.has(mid));
+ if(mids.length&&recordRequest(s,'get',mids))for(const mid of mids)s.asked.add(mid);
+}
+globalThis.OBS_WS?.subscribe(e=>{
+ const s=session;if(!s)return;
+ if(e.kind==='state'&&e.state==='connected'&&primaryAvailable(s)){s.asked.clear();s.recordJobs.clear();dirty=true;requestRecords();update();return;}
+ if(e.kind!=='message'||e.message?.event!=='rtdb.calibration.result')return;
+ if(!primaryAvailable(s)||new URL(e.url).href!==new URL(s.primary.url).href)return;
+ const m=e.message,job=s.recordJobs.get(m.request);if(!job)return;s.recordJobs.delete(m.request);
+ if(m.error){if(job.kind==='set')say(m.error);dirty=true;update();return;}
+ for(const row of m.rows||[]){
+  const mid=job.byParent[row.mid];if(!mid)continue;
+  if(row.error){if(job.kind==='set')say(mid+': '+row.error);continue;}
+  if(row.calibration)s.stored[mid]=row.calibration;else delete s.stored[mid];
+  if(job.kind==='set')say(mid+' saved · not installed in Dryad');
+ }
+ dirty=true;update();
+});
 function requestHistory(){if(session)for(const mid of session.pendingHistory)if(EE.emit(session.prefix+mid+'.ghist',null)!==false)session.pendingHistory.delete(mid);}
 function button(label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=fn;fields.append(b);return b;}
 function input(label,value,onchange,type='number'){
@@ -159,24 +213,29 @@ function renderCalibrationTable(mids){
  if(!calibrationTable||calibrationTable.ids.join()!==ordered.join()||calibrationTable.table.parentNode!==results){
   const t=document.createElement('table');t.className='cal-table';
   const h=t.createTHead().insertRow();
-  for(const name of ['MID','Calc','Slope','Offset °C','R² %','N','Apply']){const th=document.createElement('th');th.textContent=name;h.append(th);}
+  for(const name of ['MID','Calc','Slope','Offset °C','R² %','N','Apply','Save']){const th=document.createElement('th');th.textContent=name;h.append(th);}
   const rows=new Map(),body=t.createTBody();
   for(const mid of ordered){
-   const tr=body.insertRow(),cells=Array.from({length:7},()=>tr.insertCell());cells[0].textContent=mid;
-   if(mid===selected){cells[1].textContent='Ref';cells[2].textContent='1.0000';cells[3].textContent='0.000';cells[4].textContent=cells[5].textContent=cells[6].textContent='—';continue;}
+   const tr=body.insertRow(),cells=Array.from({length:8},()=>tr.insertCell());cells[0].textContent=mid;
+   if(mid===selected){cells[1].textContent='Ref';cells[2].textContent='1.0000';cells[3].textContent='0.000';cells[4].textContent=cells[5].textContent=cells[6].textContent=cells[7].textContent='—';continue;}
    const calc=document.createElement('input');calc.type='checkbox';calc.setAttribute('aria-label','Calculate '+mid);
    calc.onchange=()=>{if(calc.checked){calc.checked=false;doFit(mid);}};
    const apply=document.createElement('input');apply.type='checkbox';apply.setAttribute('aria-label','Apply '+mid+' locally');
    apply.onchange=()=>{if(fits[mid]){fits[mid].applied=apply.checked;dirty=true;update();}};
-   cells[1].append(calc);cells[6].append(apply);rows.set(mid,{calc,apply,cells});
+   const save=document.createElement('input');save.type='checkbox';save.setAttribute('aria-label','Save '+mid+' to primary RTDB');
+   save.onchange=()=>{save.checked=!!session?.stored[mid];saveResult(mid);};
+   cells[1].append(calc);cells[6].append(apply);cells[7].append(save);rows.set(mid,{calc,apply,save,cells});
   }
   calibrationTable={table:t,ids:ordered,rows};results.replaceChildren(t);
  }
- for(const [mid,{calc,apply,cells}] of calibrationTable.rows){
+ for(const [mid,{calc,apply,save,cells}] of calibrationTable.rows){
   const c=fits[mid];calc.disabled=!mids.includes(selected);apply.disabled=!c;apply.checked=c?.applied===true;
-  cells[2].textContent=fixed(c?.slope,6);cells[3].textContent=fixed(c?.offset,4);
+  const stored=session?.stored[mid],shown=c||stored;
+  save.checked=!!stored;save.disabled=!c||!primaryAvailable(session)||saving(mid)||savedEqual(mid);
+  save.title=saving(mid)?'Saving…':stored?'Stored slope '+stored.slope+', offset '+stored.offset+'; '+(stored.installed?'installed':'not installed')+(c&&!savedEqual(mid)?' · click to replace with current result':''):'Save calculated coefficients to primary RTDB';
+  cells[2].textContent=fixed(shown?.slope,6);cells[3].textContent=fixed(shown?.offset,4);
   cells[4].textContent=fixed(c?.r2==null?null:100*c.r2,2);cells[5].textContent=c?.n??'—';
-  cells[0].title=c?describeWindow(c.window):'';
+  cells[0].title=c?describeWindow(c.window):stored?'Stored coefficients (not applied locally)':'';
  }
 }
 function exportCoefficients(){
@@ -194,7 +253,7 @@ function showControls(){
   button('Connect',connect);button('Disconnect',disconnect);
   hint('Connect directly to the discovered Dryad. Select a range to inspect history. Matching history from the connected primary is copied once, then live data comes from WS2.');
  }else if(mode.value==='regression'){
-  hint('Select the time range. Calc fits one sensor to temp3; Apply switches its local correction on or off.');
+  hint('Select the time range. Calc fits to temp3; Apply previews locally; Save stores the result in the primary MID.');
  }else{
   hint('Select a historical or live time range to verify the locally applied corrections. No refitting.');
   button('Export coefficients',exportCoefficients);
@@ -261,8 +320,8 @@ function update(){
   table(['MID','R² %','Bias °C','RMS °C','Max °C','N'],rows);
  }
 }
-function refresh(){dirty=true;if(host.classList.contains('active')){requestHistory();update();}}
-EE.every('obs.calibration.refresh',2000,()=>{if(host.classList.contains('active')){requestHistory();update();}},null);
+function refresh(){dirty=true;if(host.classList.contains('active')){requestHistory();requestRecords();update();}}
+EE.every('obs.calibration.refresh',2000,()=>{if(host.classList.contains('active')){requestHistory();requestRecords();update();}},null);
 window.addEventListener('pagehide',disconnect,{once:true});
 showControls();
 require('./vendor/plotly.min.js').then(()=>{plotReady=true;refresh();}).catch(e=>say('Plotly unavailable: '+e.message));
