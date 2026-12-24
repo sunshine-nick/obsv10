@@ -42,6 +42,32 @@ function points(trace,doc){
  if(Number.isFinite(doc?.last_ts)&&Number.isFinite(doc?.value))map.set(ms(doc.last_ts),doc.value);
  return [...map].sort((a,b)=>a[0]-b[0]).map(([t,v])=>({t,v}));
 }
-const api={twoPoint,correct,stats,fit,pair,points};
+// Read historical raw data by the parent carrier's compact channel name.
+function parentMID(carrier,mid){
+ const c=/^d([0-9])$/.exec(carrier),m=/^([a-z]+)([0-9])$/.exec(mid);
+ return c&&m?m[1]+(Number(c[1])*10+Number(m[2])):mid;
+}
+function importHistory(doc,carrier,mid,cid){
+ const parent=parentMID(carrier,mid);
+ if(!doc||!doc.dv_local||doc.native_bv||doc.mid!==parent||doc.cid!==cid||
+    doc.source_mid!==carrier||!Array.isArray(doc.metrics)||!Number.isInteger(doc.bsize)||doc.bsize<1)return null;
+ // CORE owns and modifies the returned document. Never hand it the main RTDB object.
+ const copy=JSON.parse(JSON.stringify(doc));
+ copy.mid=mid;copy._id='/RTDB/'+mid;return copy;
+}
+// Plotly date axes return timezone-free UTC strings or epoch milliseconds.
+function plotTime(v){
+ if(typeof v==='number')return v;
+ if(typeof v!=='string')return NaN;
+ const text=v.replace(' ','T');
+ return Date.parse(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(text)?text+'Z':text);
+}
+function windowFor(end,minutes,custom){
+ return custom?{start:custom.start,end:custom.end}:{start:end-minutes*60000,end};
+}
+function inWindow(points,window,min=-Infinity){
+ return points.filter(p=>p.t>=Math.max(window.start,min)&&p.t<=window.end);
+}
+const api={twoPoint,correct,stats,fit,pair,points,parentMID,importHistory,plotTime,windowFor,inWindow};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.CALIBRATION_MATH=Object.freeze(api);
 })(globalThis);
