@@ -324,19 +324,23 @@ function update(){
   const traces=[];
   for(const [mid,c] of Object.entries(fits)){const color=palette[mids.indexOf(mid)%palette.length]||palette[0],p=c.pairs,x=p.map(a=>a.raw);traces.push({name:mid,x,y:p.map(a=>a.ref),type:'scatter',mode:'markers',marker:{color,size:4}});const limits=[Math.min(...x),Math.max(...x)];traces.push({name:mid+' fit',x:limits,y:limits.map(v=>M.correct(v,c)),type:'scatter',mode:'lines',line:{color},showlegend:false});}
   plot(1,'Sensor regression',traces,'Raw sensor °C',selected+' °C');
-  plot(2,'CORRECTED temp RTDB',corrected,'Time','°C',window);
+  plot(2,'CORRECTED temporary RTDB',corrected,'Time','°C',window);
   renderCalibrationTable(mids);
  }else{
   const active=Object.entries(fits).filter(([mid,c])=>c.applied);
   const overlap=active.some(([mid,c])=>window.start<=c.window.end&&window.end>=c.window.start);
   interaction.querySelector('h3').textContent=!active.length?'Verification · no applied corrections':overlap?'Verification · includes fit interval':'Independent verification';
   const traces=[],rows=[];
+  if(mids.includes(selected)){
+   const points=M.inWindow(allPoints(selected),window);
+   if(points.length)traces.push({name:selected,x:points.map(p=>p.t),y:points.map(()=>0),type:'scatter',mode:'lines+markers',line:{color:palette[mids.indexOf(selected)%palette.length]},marker:{size:3}});
+  }
   for(const [mid,c] of active){
    const pairs=M.pair(allPoints(mid),allPoints(selected),reference,window.start,window.end,180000),s=M.stats(pairs,c);
    traces.push({name:mid,x:pairs.map(p=>p.t),y:pairs.map(p=>M.correct(p.raw,c)-p.ref),type:'scatter',mode:'lines+markers',line:{color:palette[mids.indexOf(mid)%palette.length]||palette[0]}});
    if(s)rows.push([mid,fixed(s.r2===null?null:s.r2*100,2),fixed(s.bias,3),fixed(s.rms,3),fixed(s.max,3),s.n]);
   }
-  plot(0,'Residual error',traces,'Time','°C',window);plot(1,'CORRECTED temp RTDB',corrected,'Time','°C',window);plot(2,'UNCORRECTED main RTDB',raw,'Time','°C',window);
+  plot(0,'Residual error',traces,'Time','°C',window);plot(1,'CORRECTED temporary RTDB',corrected,'Time','°C',window);plot(2,'UNCORRECTED main RTDB',raw,'Time','°C',window);
   table(['MID','R² %','Bias °C','RMS °C','Max °C','N'],rows);
  }
 }
