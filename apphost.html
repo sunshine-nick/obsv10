@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>capioCOR AppHost</title>
+  <script src="./require.js"></script>
+  <style>
+    :root {
+      --fs: 15px; --fs_header: 14px; --fs_panel: 15px; --fs_mono: 12px;
+      --bg: #10171d; --bg2: #17212a; --muted: #202e38;
+      --hover: #263d47; --active: #2b4953;
+      --text: #f1f5f7; --text2: #c3d4dc; --border: #354752;
+      --acc: #246477; --acc2: #35859b; --acc3: #64c7d9;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text);
+      font: var(--fs_panel)/1.4 system-ui, -apple-system, Segoe UI, sans-serif; }
+    body { display: flex; flex-direction: column; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      flex-wrap: wrap; padding: 8px 14px; background: var(--bg2);
+      border-bottom: 1px solid var(--border); font-size: var(--fs_header); }
+    header strong { color: var(--acc3); }
+    #primary-status { color: var(--text2); }
+    main { flex: 1; min-height: 0; overflow: hidden; }
+    .tab-panel.active { height: 100%; min-height: 0; overflow: hidden; }
+    .tab-panel { font-size: var(--fs_panel); color: var(--text); }
+    button, input, select, textarea { font: inherit; }
+    .tab-panel h2 { font-size: 1.35em; }
+    .tab-panel h3 { font-size: 1.2em; }
+    .tab-panel h4 { font-size: 1.1em; }
+    #host-message { padding: 16px; }
+  </style>
+</head>
+<body>
+  <header><strong id="host-title">capioCOR AppHost</strong><span id="primary-status" role="status">Starting CORE…</span></header>
+  <main id="tabcontent"><div id="host-message" role="status">Loading application…</div></main>
+  <script src="./apphost.js"></script>
+</body>
+</html>
