@@ -52,3 +52,18 @@ assert.deepEqual(m.inWindow(sample,{start:0,end:3000},fitRange.start),sample.sli
 assert.equal(m.plotTime('2026-12-24 13:15:00'),Date.UTC(2026,11,24,13,15));
 assert.equal(m.plotTime(1700000000000),1700000000000);
 console.log('Calibration history identity, selected range and live correction window passed');
+
+// The Calc action is per sensor; an existing Apply switch stays latched
+// until the user clears it. Unchecked results never change raw values.
+const aPairs=[{raw:1,ref:3},{raw:2,ref:5},{raw:3,ref:7}];
+const bPairs=[{raw:1,ref:2},{raw:2,ref:3},{raw:3,ref:4}];
+const channels={temp0:m.fitChannel(null,aPairs,{start:100,end:200}),temp1:m.fitChannel(null,bPairs,{start:300,end:400})};
+assert.equal(channels.temp0.applied,false);assert.equal(m.localValue(4,channels.temp0),4);
+channels.temp0.applied=true;near(m.localValue(4,channels.temp0),9);assert.equal(m.localValue(4,channels.temp1),4);
+const previous=channels.temp1;
+channels.temp0=m.fitChannel(channels.temp0,bPairs,{start:500,end:600});
+assert.equal(channels.temp0.applied,true);near(m.localValue(4,channels.temp0),5);assert.equal(channels.temp1,previous);
+channels.temp0.applied=false;assert.equal(m.localValue(4,channels.temp0),4);
+assert.deepEqual(aPairs,[{raw:1,ref:3},{raw:2,ref:5},{raw:3,ref:7}]);
+assert.deepEqual(channels.temp0.window,{start:500,end:600});
+console.log('Independent Calc and Apply controls passed');
