@@ -49,7 +49,8 @@ const cells=['first','second','third'].map(s=>q('.'+s)), plots=cells.map(c=>c.qu
 const palette=['#ff8b38','#39b9d1','#4dbb78','#d48abd','#b6b846'];
 const blank=()=>Object.create(null);
 let session=null,seq=0,dirty=true,plotReady=false,endpoint='ws://192.168.16.199:8081/ws',carrier='d0';
-const selected='temp3',reference={slope:1,offset:0};
+let selected='temp3',referenceSelect=null;
+const reference={slope:1,offset:0};
 let minutes=60,customRange=null,rangeRevision=0,fits=blank();
 let calibrationTable=null,recordSeq=0;
 function resetCalibration(){fits=blank();customRange=null;rangeRevision++;}
@@ -198,7 +199,7 @@ function table(head,rows){
  results.replaceChildren(t);
 }
 function doFit(mid){
- if(!session||!temperatures().includes(selected)){say('Connect and wait for temp3 reference data');return;}
+ if(!session||!temperatures().includes(selected)){say('Connect and wait for '+selected+' reference data');return;}
  const window=selectedWindow();
  try{
   const pairs=M.pair(allPoints(mid),allPoints(selected),reference,window.start,window.end,180000);
@@ -210,7 +211,7 @@ function doFit(mid){
 function renderCalibrationTable(mids){
  // Keep the input elements stable while live metric updates redraw the plots.
  const ordered=[...(mids.includes(selected)?[selected]:[]),...mids.filter(mid=>mid!==selected)];
- if(!calibrationTable||calibrationTable.ids.join()!==ordered.join()||calibrationTable.table.parentNode!==results){
+ if(!calibrationTable||calibrationTable.reference!==selected||calibrationTable.ids.join()!==ordered.join()||calibrationTable.table.parentNode!==results){
   const t=document.createElement('table');t.className='cal-table';
   const h=t.createTHead().insertRow();
   for(const name of ['MID','Calc','Slope','Offset °C','R² %','N','Apply','Save']){const th=document.createElement('th');th.textContent=name;h.append(th);}
@@ -226,7 +227,7 @@ function renderCalibrationTable(mids){
    save.onchange=()=>{save.checked=!!session?.stored[mid];saveResult(mid);};
    cells[1].append(calc);cells[6].append(apply);cells[7].append(save);rows.set(mid,{calc,apply,save,cells});
   }
-  calibrationTable={table:t,ids:ordered,rows};results.replaceChildren(t);
+  calibrationTable={table:t,ids:ordered,reference:selected,rows};results.replaceChildren(t);
  }
  for(const [mid,{calc,apply,save,cells}] of calibrationTable.rows){
   const c=fits[mid];calc.disabled=!mids.includes(selected);apply.disabled=!c;apply.checked=c?.applied===true;
@@ -245,15 +246,32 @@ function exportCoefficients(){
  const blob=new Blob([JSON.stringify({carrier:session.carrier,cid:session.context.AL[selected]?.cid,coefficients},null,2)],{type:'application/json'});
  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=session.carrier+'-calibration.json';a.click();URL.revokeObjectURL(url);
 }
+function updateReferenceOptions(mids){
+ if(!referenceSelect)return;
+ const options=mids.includes(selected)?mids:[selected,...mids];
+ if(Array.from(referenceSelect.options,o=>o.value).join()!==options.join()){
+  referenceSelect.replaceChildren(...options.map(mid=>{const option=document.createElement('option');option.value=mid;option.textContent=mid;return option;}));
+ }
+ for(const option of referenceSelect.options)option.disabled=!mids.includes(option.value);
+ referenceSelect.value=selected;referenceSelect.disabled=!mids.length;
+}
 function showControls(){
- fields.replaceChildren();results.replaceChildren();say('');
+ referenceSelect=null;fields.replaceChildren();results.replaceChildren();say('');
  if(mode.value==='connection'){
   const url=input('Dryad WS2',endpoint,v=>endpoint=v,'text');url.className='connurl';
   input('Dryad carrier MID',carrier,v=>carrier=v,'text');
   button('Connect',connect);button('Disconnect',disconnect);
   hint('Connect directly to the discovered Dryad. Select a range to inspect history. Matching history from the connected primary is copied once, then live data comes from WS2.');
  }else if(mode.value==='regression'){
-  hint('Select the time range. Calc fits to temp3; Apply previews locally; Save stores the result in the primary MID.');
+  const label=document.createElement('label'),name=document.createElement('span');name.textContent='Reference sensor';
+  const select=referenceSelect=document.createElement('select');select.setAttribute('aria-label','Reference sensor');
+  select.onchange=()=>{
+   if(select.value===selected||!temperatures().includes(select.value))return;
+   selected=select.value;fits=blank();rangeRevision++;
+   say('Reference: '+selected+' · calculate new regressions');refresh();
+  };
+  label.append(name,select);fields.append(label);
+  hint('Select the time range. Calc fits to the selected reference; Apply previews locally; Save stores the result in the primary MID.');
  }else{
   hint('Select a historical or live time range to verify the locally applied corrections. No refitting.');
   button('Export coefficients',exportCoefficients);
@@ -301,10 +319,11 @@ function update(){
   table(['MID','Temperature °C','History'],mids.map(mid=>[mid,fixed(session.context.AL[mid].value,3),session.imported.has(mid)?'Primary':'WS2']));
  }else if(mode.value==='regression'){
   interaction.querySelector('h3').textContent='Regression coefficients';
+  updateReferenceOptions(mids);
   plot(0,'UNCORRECTED main RTDB',raw,'Time','°C',window);
   const traces=[];
   for(const [mid,c] of Object.entries(fits)){const color=palette[mids.indexOf(mid)%palette.length]||palette[0],p=c.pairs,x=p.map(a=>a.raw);traces.push({name:mid,x,y:p.map(a=>a.ref),type:'scatter',mode:'markers',marker:{color,size:4}});const limits=[Math.min(...x),Math.max(...x)];traces.push({name:mid+' fit',x:limits,y:limits.map(v=>M.correct(v,c)),type:'scatter',mode:'lines',line:{color},showlegend:false});}
-  plot(1,'Sensor regression',traces,'Raw sensor °C','Reference °C');
+  plot(1,'Sensor regression',traces,'Raw sensor °C',selected+' °C');
   plot(2,'CORRECTED temp RTDB',corrected,'Time','°C',window);
   renderCalibrationTable(mids);
  }else{
