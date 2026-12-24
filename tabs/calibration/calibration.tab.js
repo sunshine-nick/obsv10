@@ -17,7 +17,7 @@ host.innerHTML=`<style>
 .calapp button,.calapp select,.calapp input{font:inherit;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px}
 .calapp button{cursor:pointer;background:var(--acc)}.calapp button:disabled{opacity:.5;cursor:default}
 .calapp input[type=number]{width:85px}.calapp input[type=text]{min-width:100px}
-.calapp .grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(230px,1fr));gap:8px}
+.calapp .grid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,45fr) minmax(0,55fr);grid-template-rows:repeat(2,minmax(230px,1fr));gap:8px}
 .calapp .cell{min-width:0;min-height:0;border:1px solid var(--border);border-radius:8px;background:var(--bg2);padding:10px;display:flex;flex-direction:column;overflow:auto}
 .calapp h3{margin:0 0 8px;font-size:1.05em}.calapp .plot{flex:1;min-height:160px;width:100%}
 .calapp .cell[hidden]{display:none}.calapp .wide{grid-column:1/-1}.calapp .tall{grid-row:1/-1}
@@ -27,10 +27,11 @@ host.innerHTML=`<style>
 .calapp .fields label{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .calapp .fields label span{min-width:125px}.calapp .connurl{width:min(360px,100%)}
 .calapp .note{color:var(--acc3);min-height:1.3em}
-.calapp .cal-table th,.calapp .cal-table td{padding:5px 3px}
+.calapp .cal-table{font-size:.85em}
+.calapp .cal-table th,.calapp .cal-table td{padding:3px 2px}
 .calapp .cal-table input[type=checkbox]{accent-color:var(--acc3);cursor:pointer;width:16px;height:16px;margin:0;vertical-align:middle}
 .calapp .cal-table input:disabled{cursor:default}
-.calapp .cal-table td:nth-child(2),.calapp .cal-table td:nth-child(7),.calapp .cal-table td:last-child,.calapp .cal-table th:nth-child(2),.calapp .cal-table th:nth-child(7),.calapp .cal-table th:last-child{text-align:center}
+.calapp .cal-table td:nth-child(2),.calapp .cal-table td:nth-child(8),.calapp .cal-table td:last-child,.calapp .cal-table th:nth-child(2),.calapp .cal-table th:nth-child(8),.calapp .cal-table th:last-child{text-align:center}
 .calapp .rangebar{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .calapp .rangebar button[aria-pressed=true]{background:var(--acc3)}
 .calapp .range-text{font-size:.85em;margin-left:4px}
@@ -214,18 +215,18 @@ function renderCalibrationTable(mids){
  if(!calibrationTable||calibrationTable.reference!==selected||calibrationTable.ids.join()!==ordered.join()||calibrationTable.table.parentNode!==results){
   const t=document.createElement('table');t.className='cal-table';
   const h=t.createTHead().insertRow();
-  for(const name of ['MID','Calc','Slope','Offset °C','R² %','N','Apply','Save']){const th=document.createElement('th');th.textContent=name;h.append(th);}
+  for(const name of ['MID','Calc','Slope','Offset °C','R² %','Pearson %','N','Apply','Save']){const th=document.createElement('th');th.textContent=name;h.append(th);}
   const rows=new Map(),body=t.createTBody();
   for(const mid of ordered){
-   const tr=body.insertRow(),cells=Array.from({length:8},()=>tr.insertCell());cells[0].textContent=mid;
-   if(mid===selected){cells[1].textContent='Ref';cells[2].textContent='1.0000';cells[3].textContent='0.000';cells[4].textContent=cells[5].textContent=cells[6].textContent=cells[7].textContent='—';continue;}
+   const tr=body.insertRow(),cells=Array.from({length:9},()=>tr.insertCell());cells[0].textContent=mid;
+   if(mid===selected){cells[1].textContent='Ref';cells[2].textContent='1.0000';cells[3].textContent='0.000';cells[4].textContent=cells[5].textContent=cells[6].textContent=cells[7].textContent=cells[8].textContent='—';continue;}
    const calc=document.createElement('input');calc.type='checkbox';calc.setAttribute('aria-label','Calculate '+mid);
    calc.onchange=()=>{if(calc.checked){calc.checked=false;doFit(mid);}};
    const apply=document.createElement('input');apply.type='checkbox';apply.setAttribute('aria-label','Apply '+mid+' locally');
    apply.onchange=()=>{if(fits[mid]){fits[mid].applied=apply.checked;dirty=true;update();}};
    const save=document.createElement('input');save.type='checkbox';save.setAttribute('aria-label','Save '+mid+' to primary RTDB');
    save.onchange=()=>{save.checked=!!session?.stored[mid];saveResult(mid);};
-   cells[1].append(calc);cells[6].append(apply);cells[7].append(save);rows.set(mid,{calc,apply,save,cells});
+   cells[1].append(calc);cells[7].append(apply);cells[8].append(save);rows.set(mid,{calc,apply,save,cells});
   }
   calibrationTable={table:t,ids:ordered,reference:selected,rows};results.replaceChildren(t);
  }
@@ -235,7 +236,7 @@ function renderCalibrationTable(mids){
   save.checked=!!stored;save.disabled=!c||!primaryAvailable(session)||saving(mid)||savedEqual(mid);
   save.title=saving(mid)?'Saving…':stored?'Stored slope '+stored.slope+', offset '+stored.offset+'; '+(stored.installed?'installed':'not installed')+(c&&!savedEqual(mid)?' · click to replace with current result':''):'Save calculated coefficients to primary RTDB';
   cells[2].textContent=fixed(shown?.slope,6);cells[3].textContent=fixed(shown?.offset,4);
-  cells[4].textContent=fixed(c?.r2==null?null:100*c.r2,2);cells[5].textContent=c?.n??'—';
+  cells[4].textContent=fixed(c?.r2==null?null:100*c.r2,2);cells[5].textContent=fixed(c?.r==null?null:100*c.r,2);cells[6].textContent=c?.n??'—';
   cells[0].title=c?describeWindow(c.window):stored?'Stored coefficients (not applied locally)':'';
  }
 }
@@ -338,10 +339,10 @@ function update(){
   for(const [mid,c] of active){
    const pairs=M.pair(allPoints(mid),allPoints(selected),reference,window.start,window.end,180000),s=M.stats(pairs,c);
    traces.push({name:mid,x:pairs.map(p=>p.t),y:pairs.map(p=>M.correct(p.raw,c)-p.ref),type:'scatter',mode:'lines+markers',line:{color:palette[mids.indexOf(mid)%palette.length]||palette[0]}});
-   if(s)rows.push([mid,fixed(s.r2===null?null:s.r2*100,2),fixed(s.bias,3),fixed(s.rms,3),fixed(s.max,3),s.n]);
+   if(s)rows.push([mid,fixed(s.r2===null?null:s.r2*100,2),fixed(s.r===null?null:s.r*100,2),fixed(s.bias,3),fixed(s.rms,3),fixed(s.max,3),s.n]);
   }
   plot(0,'Residual error',traces,'Time','°C',window);plot(1,'CORRECTED temporary RTDB',corrected,'Time','°C',window);plot(2,'UNCORRECTED main RTDB',raw,'Time','°C',window);
-  table(['MID','R² %','Bias °C','RMS °C','Max °C','N'],rows);
+  table(['MID','R² %','Pearson %','Bias °C','RMS °C','Max °C','N'],rows);
  }
 }
 function refresh(){dirty=true;if(host.classList.contains('active')){requestHistory();requestRecords();update();}}
