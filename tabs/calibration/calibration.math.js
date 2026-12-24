@@ -68,6 +68,12 @@ function windowFor(end,minutes,custom){
 function inWindow(points,window,min=-Infinity){
  return points.filter(p=>p.t>=Math.max(window.start,min)&&p.t<=window.end);
 }
-const api={twoPoint,correct,stats,fit,pair,points,parentMID,importHistory,plotTime,windowFor,inWindow};
+// One result per channel; recalculation retains its local Apply switch.
+// No measurement records are changed by either operation.
+function fitChannel(previous,pairs,window){
+ return {...fit(pairs),pairs,window:{...window},applied:previous?.applied===true};
+}
+function localValue(raw,result){return result?.applied?correct(raw,result):raw;}
+const api={twoPoint,correct,stats,fit,pair,points,parentMID,importHistory,plotTime,windowFor,inWindow,fitChannel,localValue};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.CALIBRATION_MATH=Object.freeze(api);
 })(globalThis);
