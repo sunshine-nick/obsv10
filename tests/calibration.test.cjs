@@ -6,9 +6,13 @@ assert.throws(()=>m.twoPoint(1,1,0,100));
 const ref=[{t:0,v:11},{t:100,v:21},{t:200,v:31},{t:3000,v:41}];
 const target=[{t:50,v:8},{t:100,v:10.5},{t:150,v:13},{t:1000,v:20}];
 const pairs=m.pair(target,ref,c,0,3000,200);assert.equal(pairs.length,3);
-const fit=m.fit(pairs);near(fit.slope,2);near(fit.offset,-1);near(fit.r2,1);near(fit.rms,0);
+const fit=m.fit(pairs);near(fit.slope,2);near(fit.offset,-1);near(fit.r2,1);near(fit.r,1);near(fit.rms,0);
 assert.throws(()=>m.fit([{raw:1,ref:2},{raw:1,ref:3},{raw:1,ref:4}]));
-const v=m.stats([{raw:5,ref:10},{raw:6,ref:12}],{slope:2,offset:1});near(v.bias,1);near(v.rms,1);near(v.max,1);near(v.r2,0);
+const v=m.stats([{raw:5,ref:10},{raw:6,ref:12}],{slope:2,offset:1});near(v.bias,1);near(v.rms,1);near(v.max,1);near(v.r2,0);near(v.r,1);
+// Independent verification: Pearson remains perfect despite a nonzero offset.
+near(m.stats([{raw:1,ref:3},{raw:2,ref:2},{raw:3,ref:1}],{slope:1,offset:0}).r,-1);
+assert.equal(m.stats([{raw:1,ref:2},{raw:1,ref:3}],{slope:1,offset:0}).r,null);
+assert.equal(m.stats([{raw:1,ref:2}],c).r,null);
 assert.equal(m.stats([{raw:1,ref:2}],c).r2,null);
 assert.deepEqual(m.points({x:[1700000000,1700000060],y:[1,2]}, {last_ts:1700000060000,value:3}),[{t:1700000000000,v:1},{t:1700000060000,v:3}]);
 console.log('Calibration tests passed');
