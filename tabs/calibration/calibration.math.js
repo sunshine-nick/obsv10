@@ -8,11 +8,14 @@ function twoPoint(rawLow,rawHigh,low,high){
 function correct(v,c){return c.slope*v+c.offset;}
 function stats(pairs,c){
  if(!pairs.length)return null;
- const errors=pairs.map(p=>correct(p.raw,c)-p.ref),n=errors.length;
+ const corrected=pairs.map(p=>correct(p.raw,c)),errors=corrected.map((v,i)=>v-pairs[i].ref),n=errors.length;
  const bias=errors.reduce((s,v)=>s+v,0)/n;
- const mean=pairs.reduce((s,p)=>s+p.ref,0)/n;
+ const mean=pairs.reduce((s,p)=>s+p.ref,0)/n,meanCorrected=corrected.reduce((s,v)=>s+v,0)/n;
  const sst=pairs.reduce((s,p)=>s+(p.ref-mean)**2,0),sse=errors.reduce((s,v)=>s+v*v,0);
- return {n,bias,rms:Math.sqrt(sse/n),max:errors.reduce((m,v)=>Math.max(m,Math.abs(v)),0),r2:sst>0?1-sse/sst:null};
+ const xx=corrected.reduce((s,v)=>s+(v-meanCorrected)**2,0);
+ const xy=corrected.reduce((s,v,i)=>s+(v-meanCorrected)*(pairs[i].ref-mean),0);
+ const r=xx>0&&sst>0?Math.max(-1,Math.min(1,xy/Math.sqrt(xx*sst))):null;
+ return {n,bias,rms:Math.sqrt(sse/n),max:errors.reduce((m,v)=>Math.max(m,Math.abs(v)),0),r2:sst>0?1-sse/sst:null,r};
 }
 function fit(pairs){
  if(pairs.length<3)throw Error('At least three paired points are required');
