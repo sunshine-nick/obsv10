@@ -50,7 +50,7 @@ const cells=['first','second','third'].map(s=>q('.'+s)), plots=cells.map(c=>c.qu
 const palette=['#ff8b38','#39b9d1','#4dbb78','#d48abd','#b6b846'];
 const blank=()=>Object.create(null);
 let session=null,seq=0,dirty=true,plotReady=false,endpoint='ws://192.168.16.199:8081/ws',carrier='d0';
-let selected='temp3',referenceSelect=null;
+let selected='flow0.temp0',referenceSelect=null;
 const reference={slope:1,offset:0};
 let minutes=60,customRange=null,rangeRevision=0,fits=blank();
 let calibrationTable=null,recordSeq=0;
@@ -60,8 +60,23 @@ function describeWindow(w){return new Date(w.start).toLocaleString()+' – '+new
 function setRange(n){minutes=n;customRange=null;rangeRevision++;dirty=true;update();}
 for(const b of host.querySelectorAll('.rangebar button'))b.onclick=()=>setRange(Number(b.dataset.min));
 function say(s){note.textContent=s;}
-function temperatures(){return Object.entries(session?.context.AL||{}).filter(([mid,d])=>d.dv_local&&d.source_mid===session.carrier&&typeof d.value==='number'&&/^(deg C|°C|degC)$/i.test(d.unit||'')).map(([mid])=>mid).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));}
-function allPoints(mid){return M.points(session?.traces[mid],session?.context.AL[mid]);}
+function groupMID(address){return address.split('.')[0];}
+function property(address){return address.split('.')[1];}
+function temperatures(){
+ return Object.entries(session?.context.AL||{}).flatMap(([mid,d])=>{
+  if(!d.dv_local)return [];
+  if(d.native_bv)return Object.keys(d.units||{}).filter(k=>d.units[k]==='deg C'&&typeof d.value?.[k]==='number').map(k=>mid+'.'+k);
+  return d.source_mid===session.carrier&&typeof d.value==='number'&&d.unit==='deg C'?[mid]:[];
+ }).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+}
+function temperatureDoc(address){
+ const d=session?.context.AL[groupMID(address)],key=property(address);
+ return key&&d?{last_ts:d.last_ts,cid:d.cid,value:d.value?.[key]}:d;
+}
+function allPoints(address){
+ const t=session?.traces[groupMID(address)],key=property(address);
+ return M.points(key&&t?{x:t.x,y:t.y.map(v=>v?.[key])}:t,temperatureDoc(address));
+}
 function latestTime(){return Math.max(0,...temperatures().map(mid=>allPoints(mid).at(-1)?.t||0));}
 function fixed(v,n=4){return Number.isFinite(v)?v.toFixed(n):'—';}
 function disconnect(){
@@ -82,7 +97,7 @@ function connect(){
   if(session!==s)return;dirty=true;
   if(event==='obs.live.metric'&&data.kind==='bv'){
    const mid=data.mid,doc=s.context.AL[mid];
-   if(!/^(deg C|°C|degC)$/i.test(doc?.unit||''))return;
+   if(doc?.unit!=='deg C'&&!Object.values(doc?.units||{}).includes('deg C'))return;
    s.pendingHistory.add(mid);if(s.historyHandlers.has(mid))return;
    const fn=traces=>{if(session===s){s.traces[mid]=traces.find(t=>t.name==='value');dirty=true;}};
    s.historyHandlers.set(mid,fn);EE.on(s.prefix+mid+'.ghrdy',fn,null);
@@ -122,7 +137,9 @@ EE.on('obs.calibration.socket',({s,kind,data})=>{
    if(m.name!==s.carrier||!m.cid){disconnect();say('Connected device does not match the selected Dryad MID');return;}
    s.cid=m.cid;s.state='connected';status.textContent='WS2 · '+s.carrier+' connected';return;
   }
-  if(s.state==='connected'&&m.event==='metric'&&m.cid===s.cid&&m.metrics?.mid===s.carrier){
+  if(s.state==='connected'&&m.event==='metric'&&m.cid===s.cid&&['climate'+s.carrier.slice(1),'flow'+s.carrier.slice(1)].includes(m.metrics?.mid)){
+   s.context.receive({kind:'message',message:m});
+  }else if(s.state==='connected'&&m.event==='metric'&&m.cid===s.cid&&m.metrics?.mid===s.carrier){
    // Keep only the temperature attributes, using the existing CORE unit map.
    const source=m.metrics,keys=Object.keys(source).filter(k=>!['mid','type','ts','u'].includes(k));
    const units=CORE_UNITS.decode(keys,source.u);if(!units)return;
@@ -144,8 +161,8 @@ function recordRequest(s,kind,mids){
  if(!primaryAvailable(s))return false;
  const request='calibration:'+s.prefix+(++recordSeq),byParent=blank();
  const rows=mids.map(mid=>{
-  const parent=M.parentMID(s.carrier,mid);byParent[parent]=mid;
-  const row={mid:parent,cid:s.cid,carrier:s.carrier};
+  const key=property(mid),parent=key?groupMID(mid):M.parentMID(s.carrier,mid);byParent[key?parent+'.'+key:parent]=mid;
+  const row={mid:parent,cid:s.cid,carrier:s.carrier,...(key?{property:key}:{})};
   if(kind==='set'){const c=fits[mid];row.slope=c.slope;row.offset=c.offset;}
   return row;
  });
@@ -181,7 +198,7 @@ globalThis.OBS_WS?.subscribe(e=>{
  const m=e.message,job=s.recordJobs.get(m.request);if(!job)return;s.recordJobs.delete(m.request);
  if(m.error){if(job.kind==='set')say(m.error);dirty=true;update();return;}
  for(const row of m.rows||[]){
-  const mid=job.byParent[row.mid];if(!mid)continue;
+  const mid=job.byParent[row.property?row.mid+'.'+row.property:row.mid];if(!mid)continue;
   if(row.error){if(job.kind==='set')say(mid+': '+row.error);continue;}
   if(row.calibration)s.stored[mid]=row.calibration;else delete s.stored[mid];
   if(job.kind==='set')say(mid+' saved · not installed in Dryad');
@@ -244,7 +261,7 @@ function exportCoefficients(){
  if(!session||!Object.keys(fits).length){say('Connect and calculate regression before exporting');return;}
  const coefficients={[selected]:reference};
  for(const [mid,c] of Object.entries(fits))coefficients[mid]={slope:c.slope,offset:c.offset};
- const blob=new Blob([JSON.stringify({carrier:session.carrier,cid:session.context.AL[selected]?.cid,coefficients},null,2)],{type:'application/json'});
+ const blob=new Blob([JSON.stringify({carrier:session.carrier,cid:temperatureDoc(selected)?.cid,coefficients},null,2)],{type:'application/json'});
  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=session.carrier+'-calibration.json';a.click();URL.revokeObjectURL(url);
 }
 function updateReferenceOptions(mids){
@@ -317,7 +334,7 @@ function update(){
  if(mode.value==='connection'){
   interaction.querySelector('h3').textContent='Connection and live metrics';interaction.classList.add('tall');
   cells[0].classList.add('tall');plot(0,'UNCORRECTED main RTDB',raw,'Time','°C',window);
-  table(['MID','Temperature °C','History'],mids.map(mid=>[mid,fixed(session.context.AL[mid].value,3),session.imported.has(mid)?'Primary':'WS2']));
+  table(['MID','Temperature °C','History'],mids.map(mid=>[mid,fixed(temperatureDoc(mid).value,3),session.imported.has(groupMID(mid))?'Primary':'WS2']));
  }else if(mode.value==='regression'){
   interaction.querySelector('h3').textContent='Regression coefficients';
   updateReferenceOptions(mids);

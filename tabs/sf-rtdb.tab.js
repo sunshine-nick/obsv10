@@ -196,7 +196,7 @@ function render(p){
     d.querySelector("summary").prepend(checkbox(p,mid,"series"));
     leaf(d,"Samples",v.values.length,unit,p);return;
    }
-   for(const [k,x] of Object.entries(v))value(d,k,x,undefined,path+"/"+k,mid,key==="value"?k:undefined);
+   for(const [k,x] of Object.entries(v))value(d,k,x,db[mid]?.units?.[k]||unit,path+"/"+k,mid,key==="value"?k:undefined);
   }else if(Array.isArray(v)){const d=folder(path,name+" ["+v.length+"]",parent);v.forEach((x,i)=>value(d,String(i),x,undefined,path+"/"+i));}
   else leaf(parent,name,v,unit,p,key===undefined?undefined:mid,key);
  }

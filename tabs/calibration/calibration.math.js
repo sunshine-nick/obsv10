@@ -47,13 +47,14 @@ function points(trace,doc){
 }
 // Read historical raw data by the parent carrier's compact channel name.
 function parentMID(carrier,mid){
+ if(mid==='climate'+carrier.slice(1)||mid==='flow'+carrier.slice(1))return mid;
  const c=/^d([0-9])$/.exec(carrier),m=/^([a-z]+)([0-9])$/.exec(mid);
  return c&&m?m[1]+(Number(c[1])*10+Number(m[2])):mid;
 }
 function importHistory(doc,carrier,mid,cid){
  const parent=parentMID(carrier,mid);
- if(!doc||!doc.dv_local||doc.native_bv||doc.mid!==parent||doc.cid!==cid||
-    doc.source_mid!==carrier||!Array.isArray(doc.metrics)||!Number.isInteger(doc.bsize)||doc.bsize<1)return null;
+ if(!doc||!doc.dv_local||doc.mid!==parent||doc.cid!==cid||
+    (doc.native_bv?doc.source_mid!==mid:doc.source_mid!==carrier)||!Array.isArray(doc.metrics)||!Number.isInteger(doc.bsize)||doc.bsize<1)return null;
  // CORE owns and modifies the returned document. Never hand it the main RTDB object.
  const copy=JSON.parse(JSON.stringify(doc));
  copy.mid=mid;copy._id='/RTDB/'+mid;return copy;

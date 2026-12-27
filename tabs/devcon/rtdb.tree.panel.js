@@ -159,7 +159,7 @@
   };
   const unitText = (value, node) => {
     const doc = node.owner;
-    if(doc?.semantic)return typeof value==='number'?doc.unit:'';
+    if(doc?.semantic)return typeof value==='number'?(doc.units?.[node.key]||doc.unit||''):'';
     const metric = node.key === 'ts' || doc?.keys?.includes(node.key);
     return doc?.view_units && metric && typeof value === 'number' ?
       (doc.units?.[node.key]||'') : '';
@@ -282,7 +282,7 @@
       check.setAttribute('aria-label','Plot all '+mid+' series');
       check.onchange=()=>updateSelection(mid,check.checked?numericKeys(mid):[]);
       const read=()=>OBS_LIVE_RTDB.AL[mid]?.value;
-      const owner={get unit(){return OBS_RTDB_CONTEXT.unitFor(mid,OBS_LIVE_RTDB.AL[mid]?.unit);},view_units:true,semantic:true,mid};
+      const owner={get units(){return OBS_LIVE_RTDB.AL[mid]?.units;},get unit(){return OBS_RTDB_CONTEXT.unitFor(mid,OBS_LIVE_RTDB.AL[mid]?.unit);},view_units:true,semantic:true,mid};
       const node=makeNode(mid,read,owner);
       node.chartCheck=check;
       const header=node.branch?node.el.querySelector('summary'):node.el;

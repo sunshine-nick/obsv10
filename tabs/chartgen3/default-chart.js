@@ -16,13 +16,13 @@
   if(!mode)throw Error("Indexed and absolute-time series cannot share an X-axis");
   // Shared engineering units share a scale in every chart mode.
   // Never combine unknown units or convert between different scales.
-  const unitFor=mid=>{
-    const d=V10.AL[mid],raw=d?.unit||globalThis.OBS_RTDB_CONTEXT?.unitFor(d?.mid||mid)||"";
+  const unitFor=(mid,key)=>{
+    const d=V10.AL[mid],raw=d?.units?.[key]||d?.unit||globalThis.OBS_RTDB_CONTEXT?.unitFor(d?.mid||mid)||"";
     return /^(deg\s*C|°C)$/i.test(raw.trim())?"°C":raw.trim();
   };
   const axes={},series=[],groupsByUnit=new Map();
-  mids.forEach((mid,index)=>{
-    const unit=unitFor(mid),group=unit?"unit:"+unit:"mid:"+mid;
+  mids.forEach(mid=>keysFor(mid).forEach(key=>{
+    const unit=unitFor(mid,key),group=unit?"unit:"+unit:"mid:"+mid+"."+key;
     const existing=groupsByUnit.has(group),i=existing?groupsByUnit.get(group):groupsByUnit.size;
     if(i>=4)throw Error("Select metrics with up to four distinct Y-axis scales");
     groupsByUnit.set(group,i);
@@ -41,10 +41,8 @@
       const shared=axes[axisKey],neutral="#c8d0dc";
       shared.linecolor=neutral;shared.tickcolor=neutral;shared.tickfont={color:neutral};shared.title.font={color:neutral};
     }
-    keysFor(mid).forEach(key=>{
       series.push({mid,key,y,timebase:V10.timebase(mid),plotly:{type:"scatter",mode:"lines",name:key==="value"||isLR(mid)?label(mid):label(mid)+"."+key,line:{color:colors[series.length%colors.length],width:2.5,dash:"solid"},fill:"none",opacity:1}});
-    });
-  });
+  }));
   const css=getComputedStyle(document.documentElement);
   const layout={paper_bgcolor:"#101623",plot_bgcolor:"#0c1220",font:{color:"#ffffff",size:parseInt(css.getPropertyValue("--fs_panel"))||14},autosize:true,
     margin:{l:groupsByUnit.size>3?100:55,r:groupsByUnit.size>2?100:55,t:45,b:45},
