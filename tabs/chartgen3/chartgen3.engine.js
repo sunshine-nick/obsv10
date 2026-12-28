@@ -167,6 +167,31 @@
     } catch {}
   }
 
+  // Keep the digital lane at the baseline and cap its height in CSS pixels.
+  // The full div height bounds the plot area, so margins only shorten a blip.
+  // This is a rendering rule; samples remain unmodified Boolean-derived 0/1 data.
+  function sizeBooleanBlips(inst,render){
+    const axes=new Set();
+    for(const trace of inst.data||[]){
+      if(trace.type==="bar"&&trace.meta?.booleanBlip===true)
+        axes.add("yaxis"+(trace.yaxis||"y").slice(1));
+    }
+    if(!axes.size)return false;
+    const height=inst.div.clientHeight||768,top=Math.max(1.08,height/32);
+    const updates={};
+    for(const key of axes){
+      const axis=inst.layout[key];
+      if(!axis||axis.range?.[1]===top)continue;
+      axis.range=[0,top];axis.autorange=false;
+      updates[key+".range"]=axis.range.slice();
+      updates[key+".autorange"]=false;
+    }
+    if(render&&Object.keys(updates).length){
+      try{Promise.resolve(Plotly.relayout(inst.div,updates)).catch(console.error);}catch(error){console.error(error);}
+    }
+    return true;
+  }
+
   // One descriptor: standard Plotly groups and OBS bindings at the top level.
   api.composeDescriptor = function(desc) {
     const data = (Array.isArray(desc.series) ? desc.series : []).map(s => {
@@ -463,6 +488,7 @@
         this.alive = false;
         for (const unsubscribe of this._unsub) unsubscribe();
         this._unsub.length = 0;
+        this._blipObserver?.disconnect();
         this._unregister();
         try { if (this._barEl && this._barEl.parentNode) this._barEl.parentNode.removeChild(this._barEl); } catch {}
         try { Plotly.purge(this.div); } catch {}
@@ -485,6 +511,7 @@
         return;
       }
 
+      const hasBlips=sizeBooleanBlips(inst,false);
       const config = inst.config || { displayModeBar:false, responsive:true };
       if (typeof opt.oncomposed === "function") {
         try {
@@ -504,6 +531,11 @@
       } catch (e) {
         log("[ChartGen3] Plotly.react error", e);
         return;
+      }
+
+      if(hasBlips&&typeof ResizeObserver==="function"){
+        inst._blipObserver=new ResizeObserver(()=>{if(inst.alive)sizeBooleanBlips(inst,true);});
+        inst._blipObserver.observe(div);
       }
 
       inst._register();

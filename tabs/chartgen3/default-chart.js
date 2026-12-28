@@ -33,7 +33,7 @@
       linecolor:color,tickcolor:color,tickfont:{color},title:{text:unit||label(mid),font:{color}}};
     // Temporary unit-based quick-look defaults until named Y-axis assignments.
     const defaults=V10.axisDefaults(mid);
-    if(digital){axis.autorange=false;axis.range=[0,1.08];axis.tickmode="array";axis.tickvals=[0,1];axis.ticktext=["false","true"];}
+    if(digital){axis.autorange=false;axis.fixedrange=true;axis.showgrid=false;axis.range=[0,24];axis.tickmode="array";axis.tickvals=[0,1];axis.ticktext=["false","true"];}
     else if(!defaults.autoRange){axis.autorange=false;axis.range=[defaults.min,defaults.max];if(defaults.dtick>0)axis.dtick=defaults.dtick;}
     if(i)axis.overlaying="y";
     const axisKey=i===0?"yaxis":"yaxis"+(i+1);
@@ -45,7 +45,7 @@
     }
       const name=key==="value"||isLR(mid)?label(mid):label(mid)+"."+key;
       // A fixed-width blip marks each observed true sample; it does not interpolate duration across missing data.
-      const plotly=digital?{type:"bar",name,marker:{color},width:10000,opacity:0.95,hovertemplate:"%{x}<br>State: %{y:.0f}<extra>%{fullData.name}</extra>"}:
+      const plotly=digital?{type:"bar",name,meta:{booleanBlip:true},marker:{color},width:10000,opacity:0.95,hovertemplate:"%{x}<br>State: %{y:.0f}<extra>%{fullData.name}</extra>"}:
         {type:"scatter",mode:"lines",name,line:{color,width:2.5,dash:"solid"},fill:"none",opacity:1};
       series.push({mid,key,y,timebase:V10.timebase(mid),plotly});
   }));
