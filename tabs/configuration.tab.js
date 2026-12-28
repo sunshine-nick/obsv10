@@ -153,10 +153,10 @@ function field(host,obj,key,label=key,readonly=false,changed=null){
  if(value!==null&&typeof value==="object"){wrap.append(name,el("pre",JSON.stringify(value,null,2)));host.append(wrap);return wrap;}
  const input=el("input");
  if(typeof value==="boolean"){input.type="checkbox";input.checked=value;input.onchange=()=>{obj[key]=input.checked;changed?.();};}
- else{input.type=typeof value==="number"?"number":"text";input.value=value??"";if(value===null)input.placeholder="auto";input.onchange=()=>{if(typeof value==="number"){if(input.value!==""&&Number.isFinite(input.valueAsNumber))obj[key]=input.valueAsNumber;else input.value=obj[key];}else obj[key]=input.value===""&&value===null?null:input.value;};}
+ else{input.type=typeof value==="number"?"number":"text";input.value=value??"";if(typeof value==="number")input.step="any";if(value===null)input.placeholder="auto";input.onchange=()=>{if(typeof value==="number"){if(input.value!==""&&Number.isFinite(input.valueAsNumber))obj[key]=input.valueAsNumber;else input.value=obj[key];}else obj[key]=input.value===""&&value===null?null:input.value;};}
  input.disabled=readonly;wrap.append(name,input);host.append(wrap);return wrap;
 }
-const featureLabel=key=>key==="identity"?"ID":key==="sensors"&&activeNode?.platform==="dryad"?"Devices":key==="live_list"?"Expected List":key==="metric_egress"?"Metric Egress":key;
+const featureLabel=key=>key==="identity"?"ID":key==="sensors"&&activeNode?.platform==="dryad"?"Devices":key==="pid"?"PID":key==="relay"?"Relay":key==="live_list"?"Expected List":key==="metric_egress"?"Metric Egress":key;
 function featureList(){
  featurePane.replaceChildren();
  if(!draft)return;
@@ -349,7 +349,7 @@ function devicesEditor(host,cfg,drivers){
 }
 function startupEditor(host,header){
  const cfg=draft.config[chosen],enabled=draft.features[chosen];
- if(enabled!==undefined){const label=el("label"),check=el("input");check.type="checkbox";check.checked=enabled;check.disabled=true;label.append(el("span","Enabled"),check);header.append(label);}
+ if(enabled!==undefined){const label=el("label"),check=el("input");check.type="checkbox";check.checked=enabled;check.disabled=activeNode.platform!=="dryad"||!["relay","pid"].includes(chosen);check.onchange=()=>{draft.features[chosen]=check.checked;featureList();};label.append(el("span","Enabled"),check);header.append(label);}
  if(cfg&&chosen!=="i2c"){
   // Keep the permanent save action above the scrollable parameter list.
   const save=el("button","Save","startup-save");save.type="button";header.append(save);
@@ -369,7 +369,8 @@ function startupEditor(host,header){
    finally{client.close();save.disabled=false;}
   };
  }
- if(cfg&&chosen==="sensors"&&activeNode.platform==="dryad")devicesEditor(host,cfg,draft.drivers||[]);
+ const drivers=(draft.drivers||[]).filter(d=>(d.feature||"sensors")===chosen);
+ if(cfg&&activeNode.platform==="dryad"&&(chosen==="sensors"||drivers.length))devicesEditor(host,cfg,drivers);
  else if(cfg&&typeof cfg==="object")startupFields(host,cfg,chosen==="i2c");
  else if(!cfg)host.append(el("p","No additional parameters."));
 }
