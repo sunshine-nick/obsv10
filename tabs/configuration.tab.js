@@ -35,6 +35,8 @@ panel.innerHTML=`<style>
 .cfgv10 .editor .startup-save{background:#913e19;border-color:#913e19;color:#fff}
 .cfgv10 .editor .startup-save:not(:disabled):hover,.cfgv10 .editor .startup-save:active{border-color:var(--acc3)}
 .cfgv10 .editor .startup-save:disabled{opacity:.55;cursor:default}
+.cfgv10 .editor fieldset{border:0;margin:12px 0 0;padding:0 10px 8px;min-width:0;background:var(--path3);border-radius:8px}
+.cfgv10 .editor legend{padding:0 4px;color:var(--text);font-weight:600}
 .cfgv10 .editor .featurehead label{display:flex;align-items:center;gap:8px;font-size:.85em}
 .cfgv10 .editor.nested{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:0;background:transparent;overflow:auto;align-items:start;gap:0;min-width:0}
 .cfgv10 .editor.nested .master{background:var(--path2);border-radius:10px;padding:12px 0 12px 16px;min-width:0}
