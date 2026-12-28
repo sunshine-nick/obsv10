@@ -91,10 +91,10 @@ const canonical=u=>{try{return new URL(u).href;}catch{return u||"";}};
 function model(){
  const {rootURL,rows}=inventorySnapshot();
  if(rootURL!==inventoryRoot){inventoryRoot=rootURL;signature="";drafts.clear();selected="";chosen="";selectedItem=null;activeNode=null;generation++;featurePane.replaceChildren();out.replaceChildren();bridge.hidden=true;}
- return rows.filter(r=>r.primary||["HIRS","HERMES","S3","JANUS","JANUS32","APP"].includes(r.type)&&!(r.source==="live"&&r.relationship==="direct"&&r.transport==="colink")).map(r=>{
-  const platform=["HIRS","HERMES","APP"].includes(r.type)?"hermes":"janus32";
+ return rows.filter(r=>r.primary||["HIRS","HERMES","S3","JANUS","JANUS32","APP","DRYAD"].includes(r.type)&&!(r.source==="live"&&r.relationship==="direct"&&r.transport==="colink")).map(r=>{
+  const platform=["HIRS","HERMES","APP"].includes(r.type)?"hermes":r.type==="DRYAD"?"dryad":"janus32";
   const node={key:r.key,name:r.name,online:r.online,platform,primary:r.primary,parentKey:r.parentKey,
-   remote:platform==="hermes"&&!r.primary,url:r.target?.url};
+   remote:platform==="hermes"&&!r.primary,url:r.target?.url,mode:r.target?.mode};
   if(!canConfigure(node))node.hint=node.online?"CORE configuration endpoint not exposed":"Offline";
   return node;
  });
@@ -129,9 +129,10 @@ const featureLabel=key=>key==="identity"?"ID":key==="live_list"?"Expected List":
 function featureList(){
  featurePane.replaceChildren();
  if(!draft)return;
- const items=[["identity","ID"],...Object.keys(draft.features).map(k=>[k,featureLabel(k)]),["metric_egress","Metric Egress"]];
+ const keys=Object.keys(draft.features);if(draft.startup)for(const k of Object.keys(draft.config))if(!keys.includes(k))keys.push(k);
+ const items=[["identity","ID"],...keys.map(k=>[k,featureLabel(k)]),...(activeNode.platform==="dryad"?[]:[["metric_egress","Metric Egress"]])];
  for(const [key,label] of items){
-  const b=el("button",label,"feature"+(key===chosen?" selected":"")+(key!=="identity"&&key!=="metric_egress"&&!draft.features[key]?" offline":""));
+  const b=el("button",label,"feature"+(key===chosen?" selected":"")+(key!=="identity"&&key!=="metric_egress"&&draft.features[key]===false?" offline":""));
   b.type="button";b.onclick=()=>{selectedItem=null;chosen=chosen===key?"":key;featureList();editor();positionEditor();};featurePane.append(b);
  }
 }
@@ -228,6 +229,7 @@ function editor(){
   for(const k of Object.keys(draft.identity||{}))field(host,draft.identity,k,k,true);
   host.append(el("p","Identity reference; changes are not applied.","note"));return;
  }
+ if(draft.startup){startupEditor(host,header);positionEditor();return;}
  const enable=el("label"),input=el("input");input.type="checkbox";input.checked=draft.features[chosen];input.disabled=chosen==="live_list"||chosen==="ingress"||mandatory.has(chosen)||activeNode.platform!=="hermes";
  enable.append(el("span",mandatory.has(chosen)?"Mandatory":"Enabled"),input);input.onchange=()=>{draft.features[chosen]=input.checked;selectedItem=null;featureList();editor();};header.append(enable);
  if(chosen==="ingress"&&activeNode.platform==="hermes"){
@@ -252,10 +254,47 @@ function editor(){
  if(nested&&selectedItem){const detail=el("div",undefined,"itemdetail");itemEditor(detail);if(detail.childElementCount){out.classList.add("has-detail");out.append(detail);alignDetail();}}
  positionEditor();
 }
+// Generic permanent startup document editor; nested objects use the
+// existing field widgets. Arrays and hardware-only pins are read-only.
+function startupFields(host,obj,readonly=false){
+ for(const [key,value] of Object.entries(obj)){
+  if(value&&typeof value==="object"&&!Array.isArray(value)){
+   const group=el("fieldset"),legend=el("legend",key);group.append(legend);
+   startupFields(group,value,readonly);host.append(group);
+  }else field(host,obj,key,key,readonly);
+ }
+}
+function startupEditor(host,header){
+ const cfg=draft.config[chosen],enabled=draft.features[chosen];
+ if(enabled!==undefined){const label=el("label"),check=el("input");check.type="checkbox";check.checked=enabled;check.disabled=true;label.append(el("span","Enabled"),check);header.append(label);}
+ if(cfg&&typeof cfg==="object")startupFields(host,cfg,chosen==="i2c");
+ else if(!cfg)host.append(el("p","No additional parameters."));
+ if(!cfg||chosen==="i2c")return;
+ const save=el("button","Save");const status=el("p","Permanent settings take effect after restart.","note");
+ host.append(save,status);
+ const node=activeNode,doc=draft.startup;
+ save.onclick=async()=>{
+  save.disabled=true;status.textContent="Saving…";
+  const client=CORE_FFDB.open(node.url,node.mode,OBS_WS);
+  try{await client.put("/CORE/Config/startup",doc);status.textContent="Saved — restart "+node.name+" to apply.";}
+  catch(e){status.textContent=e.message||String(e);}
+  finally{client.close();save.disabled=false;}
+ };
+}
 async function load(key){
  const r=model().find(r=>r.key===key);if(!r||!canConfigure(r))return;
  selected=key;signature="";refresh();const request=++generation;featurePane.replaceChildren();out.replaceChildren();chosen="";selectedItem=null;activeNode=r;draft=null;expectedDraft=null;expectedError="";
  try{
+  if(r.platform==="dryad"){
+   const client=CORE_FFDB.open(r.url,r.mode,OBS_WS);
+   try{
+    const identity=await client.get("/CORE/ID"),startup=await client.get("/CORE/Config/startup");
+    if(request!==generation)return;
+    if(!startup?.features||!startup?.config)throw Error("Invalid CORE startup document");
+    draft={identity,features:startup.features,config:startup.config,startup};featureList();
+   }finally{client.close();}
+   return;
+  }
   const definitions=await reference();if(request!==generation)return;
   if(drafts.has(key)){const d=drafts.get(key);draft=d.draft;expectedDraft=d.expectedDraft;expectedError=d.expectedError;}
   else{

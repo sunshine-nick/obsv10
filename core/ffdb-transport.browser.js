@@ -183,7 +183,7 @@ function create(url, {streamPut=false,shared=null}={}){
   queue=result.then(()=>{},()=>{});
   return result;
  }
- return Object.freeze({setURL,url:endpoint,subscribeChanges(fn){changes.add(fn);return()=>changes.delete(fn);},
+ return Object.freeze({setURL,url:endpoint,close(){if(job)throw Error("Wait for pending FFDB DB request");if(ws){const old=ws;ws=null;connectedURL="";old.close();}},subscribeChanges(fn){changes.add(fn);return()=>changes.delete(fn);},
   get:id=>request('get',{id}),list:prefix=>request('list',{prefix}),
   xlist:prefix=>request('xlist',{prefix}),
   put:(id,doc)=>request('put',{id,doc}),
