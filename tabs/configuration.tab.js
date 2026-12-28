@@ -58,14 +58,30 @@ panel.innerHTML=`<style>
 .cfgv10 .device-group h4{margin:0 0 6px;color:var(--acc3)}
 .cfgv10 .device{padding:5px 0;border-bottom:1px solid var(--border)}
 .cfgv10 .device:last-child{border:0}
-.cfgv10 .device-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.95em}
+.cfgv10 .device-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.95em}
+.cfgv10 .device-line .device-bv{padding:0;margin-left:8px;flex:1 1 125px}
+.cfgv10 .device-bv:empty{display:none}
 .cfgv10 .device-line input{max-width:5.5em;margin-left:auto;box-sizing:border-box;font:inherit;color:var(--text);background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:3px}
 .cfgv10 .device-status{color:var(--text2);font-size:.85em}.cfgv10 .device-status.detected{color:#69bd79}
 .cfgv10 .device-bv{font-size:.85em;color:var(--text2);padding:3px 0 0 16px}
-.cfgv10 .device-rom{display:flex;gap:6px;align-items:center;justify-content:space-between;font-size:.85em;padding:3px 0 0 16px;flex-wrap:wrap}
+.cfgv10 .device-rom{display:grid;grid-template-columns:minmax(65px,1fr) minmax(0,2.2fr) minmax(95px,1fr);gap:8px;align-items:center;font-size:.85em;padding:3px 0 0 16px}
+.cfgv10 .device-rom>:last-child{text-align:right}
 .cfgv10 .device-rom code{overflow-wrap:anywhere}.cfgv10 .device-rom .note{color:var(--text2)}
 .cfgv10 .device-group .field{padding:4px 0}
-.cfgv10 .editor:has(.device-group){width:min(420px,calc(100% - 12px))}
+.cfgv10 .editor:has(.device-group){width:min(740px,calc(100% - 12px));max-width:min(740px,calc(100% - 12px))}
+.cfgv10 .device-acquisition{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap}
+.cfgv10 .device-acquisition h4{flex:0 0 auto;margin:0 6px 0 0}
+.cfgv10 .device-acquisition .field{display:flex;align-items:center;gap:10px;border:0;padding:0;flex:0 1 auto}
+.cfgv10 .device-acquisition .field input:not([type=checkbox]){width:7em}
+.cfgv10 .editor .device-hourly .field{display:grid;grid-template-columns:minmax(80px,1fr) minmax(0,2fr) auto;gap:8px}
+.cfgv10 .device-hourly .field>:nth-child(2){grid-column:3;grid-row:1;justify-self:end}
+.cfgv10 .device-hourly .field .device-bv{grid-column:2;grid-row:1;padding:0}
+@container(max-width:440px){
+ .cfgv10 .device-acquisition h4{flex:1 0 100%}
+ .cfgv10 .device-line .device-bv{order:10;flex-basis:100%;margin-left:16px}
+ .cfgv10 .device-rom{grid-template-columns:65px minmax(0,1fr);gap:3px 6px}
+ .cfgv10 .device-rom>:last-child{grid-column:2;text-align:left}
+}
 .cfgv10 .editor .field span{overflow-wrap:anywhere;min-width:0}
 .cfgv10 .itemdetail .field{grid-template-columns:minmax(65px, .7fr) minmax(0,1.3fr)}
 @container (max-width:650px){
@@ -134,11 +150,11 @@ const ID="/CORE/LL/expected";
 function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 function field(host,obj,key,label=key,readonly=false,changed=null){
  const wrap=el("label",undefined,"field"),name=el("span",label),value=obj[key];
- if(value!==null&&typeof value==="object"){wrap.append(name,el("pre",JSON.stringify(value,null,2)));host.append(wrap);return;}
+ if(value!==null&&typeof value==="object"){wrap.append(name,el("pre",JSON.stringify(value,null,2)));host.append(wrap);return wrap;}
  const input=el("input");
  if(typeof value==="boolean"){input.type="checkbox";input.checked=value;input.onchange=()=>{obj[key]=input.checked;changed?.();};}
  else{input.type=typeof value==="number"?"number":"text";input.value=value??"";if(value===null)input.placeholder="auto";input.onchange=()=>{if(typeof value==="number"){if(input.value!==""&&Number.isFinite(input.valueAsNumber))obj[key]=input.valueAsNumber;else input.value=obj[key];}else obj[key]=input.value===""&&value===null?null:input.value;};}
- input.disabled=readonly;wrap.append(name,input);host.append(wrap);
+ input.disabled=readonly;wrap.append(name,input);host.append(wrap);return wrap;
 }
 const featureLabel=key=>key==="identity"?"ID":key==="sensors"&&activeNode?.platform==="dryad"?"Devices":key==="live_list"?"Expected List":key==="metric_egress"?"Metric Egress":key;
 function featureList(){
@@ -297,6 +313,7 @@ function devicesEditor(host,cfg,drivers){
    const settings=Array.isArray(d.settings)?d.settings:[];
    const address=settings.find(s=>s.format==="hex"),roms=settings.find(s=>s.format==="roms");
    for(const s of settings)claimed.add(s.key);
+   if(!roms&&d.properties?.length)line.append(el("span","BV: "+d.properties.join(", "),"device-bv"));
    if(address){
     const value=()=>cfg[address.key]??address.default;
     const hex=v=>typeof v==="number"?"0x"+v.toString(16).padStart(2,"0"):String(v??"");
@@ -306,7 +323,6 @@ function devicesEditor(host,cfg,drivers){
      input.value=hex(value());active.textContent=d.address!==undefined&&d.address!==value()?"In use: "+hex(d.address)+" · restart to apply":"";};
     line.append(input);row.append(active);
    }else if(d.bus)line.append(el("span",d.bus,"device-status"));
-   if(!roms&&d.properties?.length)row.append(el("div","BV: "+d.properties.join(", "),"device-bv"));
    if(roms){
     const saved=Array.isArray(cfg[roms.key])?cfg[roms.key]:[],detected=new Set(d.detected||[]),seen=new Set();
     const add=(property,rom)=>{if(seen.has(rom))return;seen.add(rom);const r=el("div",undefined,"device-rom"),found=detected.has(rom);r.append(el("span",property||"Unassigned"),el("code",rom),el("span",(!found?"Not detected":!saved.includes(rom)?"Uncommissioned":"●"),"device-status "+(found&&saved.includes(rom)?"detected":"")));row.append(r);};
@@ -319,11 +335,11 @@ function devicesEditor(host,cfg,drivers){
    if(other.length){const detail=el("details"),label=el("summary","Settings");detail.append(label);for(const s of other)field(detail,cfg,s.key,s.label||s.key);row.append(detail);}
   }
  }
- const acquisition=el("section",undefined,"device-group");acquisition.append(el("h4","Acquisition"));
+ const acquisition=el("section",undefined,"device-group device-acquisition");acquisition.append(el("h4","Acquisition"));
  for(const [key,label] of [["period_ms","Period (ms)"],["fast","FAST"]])if(key in cfg){field(acquisition,cfg,key,label);claimed.add(key);}
  if(acquisition.childElementCount>1)host.append(acquisition);
- if(cfg.hourly){const section=el("section",undefined,"device-group");section.append(el("h4","Hourly averaging"));
-  for(const [key,h] of hourly){if(!(key in cfg.hourly))continue;field(section,cfg.hourly,key,h.name);if(h.fields.length)section.append(el("div",h.fields.map(f=>f[0]).join(", "),"device-bv"));}
+ if(cfg.hourly){const section=el("section",undefined,"device-group device-hourly");section.append(el("h4","Hourly averaging"));
+  for(const [key,h] of [...hourly].sort((a,b)=>a[1].name.localeCompare(b[1].name))){if(!(key in cfg.hourly))continue;const item=field(section,cfg.hourly,key,h.name);if(h.fields.length)item.append(el("span",h.fields.map(f=>f[0]).join(", "),"device-bv"));}
   // Preserve settings for a driver which is currently unavailable.
   for(const key of Object.keys(cfg.hourly))if(!hourly.has(key))field(section,cfg.hourly,key,key);
   host.append(section);claimed.add("hourly");
