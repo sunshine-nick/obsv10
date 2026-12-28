@@ -13,12 +13,19 @@ let action,rows;const calls=[];
 const dryad={key:"expected:d0",name:"d0",type:"DRYAD",online:true,parentKey:"primary",target:{url:"ws://d0:8081/ws",mode:"dryad"}};
 const root={key:"primary",name:"Hermes",type:"HERMES",online:true,primary:true,target:{url:"ws://hermes:8081/",mode:"hermes"}};
 const startup={_id:"/CORE/Config/startup",features:{sensors:true},config:{sensors:{period_ms:10000,hourly:{climate:false,flow:false}}}};
+startup.config.sensors.aht20=56;startup.config.sensors.owt_roms=["2800000000000001"];
+const descriptors={
+ aht20:{chip:"AHT20",description:"Temperature / humidity",bv:"climate0",status:"detected",address:56,properties:["temp0","humi0"],settings:[{key:"aht20",label:"Address",format:"hex",default:56}],hourly:{key:"climate",fields:[["temp0","temp0_avg","temp0_min","temp0_max"]]}},
+ ds18b20:{chip:"DS18B20",description:"Temperature",bv:"flow0",status:"detected",properties:["temp0"],bus:"1-Wire",instances:[{property:"temp0",address:"2800000000000001"}],detected:["2800000000000001","2800000000000002"],settings:[{key:"owt_roms",format:"roms"}],hourly:{key:"flow",fields:[]}},
+ relay:{chip:"Relay",description:"Output device",direction:"output",status:"detected",settings:[]}
+};
 let stored=structuredClone(startup),writeMode="ok",readMode="ok";
 const context=vm.createContext({URL,ResizeObserver:class{observe(){}},document:{createElement:t=>new Element(t)},inittab:()=>({querySelector:q}),
  SF_TREE:{createInventory:()=>()=>({rootURL:root.target.url,rows:[root,dryad]}),create(o){action=o.actions[0];return {render(r){rows=r;}};}},
  CORE_CONNECTION:{subscribe(){}},OBS_WS:{subscribe(){}},
  CORE_FFDB:{open(url,mode){assert.equal(url,dryad.target.url);assert.equal(mode,"dryad");return {
-   async get(id){calls.push(["get",id]);if(readMode==="reject")throw Error("WS2 unavailable");return id==="/CORE/ID"?{name:"d0"}:structuredClone(stored);},
+   async get(id){calls.push(["get",id]);if(readMode==="reject")throw Error("WS2 unavailable");return id==="/CORE/ID"?{name:"d0"}:id.startsWith("/CORE/Devices/")?structuredClone(descriptors[id.split("/").at(-1)]):structuredClone(stored);},
+   async list(prefix){calls.push(["list",prefix]);return Object.keys(descriptors).map(k=>prefix+k);},
    async put(id,doc){calls.push(["put",id,structuredClone(doc)]);if(writeMode==="reject")return false;if(writeMode==="ok")stored=structuredClone(doc);return true;},close(){calls.push(["close"]);}
  };}}
 });
@@ -32,16 +39,18 @@ function all(node){return [node,...node.children.flatMap(all)];}
  assert.deepEqual(calls,[["get","/CORE/ID"],["close"]]);
  assert(q(".editor").children.some(n=>n.textContent==="Retry"));
  calls.length=0;readMode="ok";action.handler(row);await tick();
- assert.deepEqual(calls,[["get","/CORE/ID"],["get","/CORE/Config/startup"],["close"]]);
- const sensors=q(".features").children.find(n=>n.textContent==="sensors");assert(sensors);sensors.onclick();
+ assert.deepEqual(calls,[["get","/CORE/ID"],["get","/CORE/Config/startup"],["list","/CORE/Devices/"],...["aht20","ds18b20","relay"].map(k=>["get","/CORE/Devices/"+k]),["close"]]);
+ const sensors=q(".features").children.find(n=>n.textContent==="Devices");assert(sensors);sensors.onclick();
  const out=q(".editor");assert(out.children[0].children.some(n=>n.tagName==="button"&&n.textContent==="Save"),"Save must be in the heading, before fields");
- assert(out.children.some(n=>n.tagName==="label"&&n.children[0]?.textContent==="hourly : flow"));
- const field=all(out).find(n=>n.tagName==="label"&&n.children[0]?.textContent==="hourly : climate");
+ assert(all(out).some(n=>n.tagName==="label"&&n.children[0]?.textContent==="flow0"));
+ assert(all(out).some(n=>n.textContent==="AHT20"));assert(all(out).some(n=>n.textContent==="Relay"));assert(all(out).some(n=>n.textContent==="Uncommissioned"));
+ const address=all(out).find(n=>n.tagName==="input"&&n.value==="0x38");assert(address);address.value="0x39";address.onchange();
+ const field=all(out).find(n=>n.tagName==="label"&&n.children[0]?.textContent==="climate0");
  assert(field&&field.children[1].type==="checkbox");field.children[1].checked=true;field.children[1].onchange();
- await all(out).find(n=>n.tagName==="button"&&n.textContent==="Save").onclick();
- assert.deepEqual(calls[3],["put","/CORE/Config/startup",{...startup,config:{sensors:{period_ms:10000,hourly:{climate:true,flow:false}}}}]);
- assert.deepEqual(calls[4],["get","/CORE/Config/startup"]);
- assert.deepEqual(calls[5],["close"]);
+ calls.length=0;await all(out).find(n=>n.tagName==="button"&&n.textContent==="Save").onclick();
+ assert.deepEqual(calls[0],["put","/CORE/Config/startup",{...startup,config:{sensors:{...startup.config.sensors,aht20:57,hourly:{climate:true,flow:false}}}}]);
+ assert.deepEqual(calls[1],["get","/CORE/Config/startup"]);
+ assert.deepEqual(calls[2],["close"]);
  assert.equal(stored.config.sensors.hourly.climate,true);
  assert(all(out).some(n=>n.textContent==="Saved — restart d0 to apply."));
  const save=all(out).find(n=>n.tagName==="button"&&n.textContent==="Save");
@@ -53,4 +62,5 @@ function all(node){return [node,...node.children.flatMap(all)];}
  assert.equal(stored.config.sensors.hourly.climate,true);
  console.log("PASS: Dryad CONFIG selection, lazy document access, nested hourly settings, persistent save and WS2 release");
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
 

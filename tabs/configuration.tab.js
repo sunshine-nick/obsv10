@@ -54,6 +54,18 @@ panel.innerHTML=`<style>
 .cfgv10 .workspace{container-type:inline-size}
 .cfgv10 .editor .field input,.cfgv10 .editor .field select{box-sizing:border-box;max-width:100%}
 .cfgv10 .editor .note{overflow-wrap:anywhere;white-space:normal}
+.cfgv10 .device-group{background:var(--path3);padding:8px 10px;margin:8px 0;border-radius:6px;min-width:0}
+.cfgv10 .device-group h4{margin:0 0 6px;color:var(--acc3)}
+.cfgv10 .device{padding:5px 0;border-bottom:1px solid var(--border)}
+.cfgv10 .device:last-child{border:0}
+.cfgv10 .device-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.95em}
+.cfgv10 .device-line input{max-width:5.5em;margin-left:auto;box-sizing:border-box;font:inherit;color:var(--text);background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:3px}
+.cfgv10 .device-status{color:var(--text2);font-size:.85em}.cfgv10 .device-status.detected{color:#69bd79}
+.cfgv10 .device-bv{font-size:.85em;color:var(--text2);padding:3px 0 0 16px}
+.cfgv10 .device-rom{display:flex;gap:6px;align-items:center;justify-content:space-between;font-size:.85em;padding:3px 0 0 16px;flex-wrap:wrap}
+.cfgv10 .device-rom code{overflow-wrap:anywhere}.cfgv10 .device-rom .note{color:var(--text2)}
+.cfgv10 .device-group .field{padding:4px 0}
+.cfgv10 .editor:has(.device-group){width:min(420px,calc(100% - 12px))}
 .cfgv10 .editor .field span{overflow-wrap:anywhere;min-width:0}
 .cfgv10 .itemdetail .field{grid-template-columns:minmax(65px, .7fr) minmax(0,1.3fr)}
 @container (max-width:650px){
@@ -128,7 +140,7 @@ function field(host,obj,key,label=key,readonly=false,changed=null){
  else{input.type=typeof value==="number"?"number":"text";input.value=value??"";if(value===null)input.placeholder="auto";input.onchange=()=>{if(typeof value==="number"){if(input.value!==""&&Number.isFinite(input.valueAsNumber))obj[key]=input.valueAsNumber;else input.value=obj[key];}else obj[key]=input.value===""&&value===null?null:input.value;};}
  input.disabled=readonly;wrap.append(name,input);host.append(wrap);
 }
-const featureLabel=key=>key==="identity"?"ID":key==="live_list"?"Expected List":key==="metric_egress"?"Metric Egress":key;
+const featureLabel=key=>key==="identity"?"ID":key==="sensors"&&activeNode?.platform==="dryad"?"Devices":key==="live_list"?"Expected List":key==="metric_egress"?"Metric Egress":key;
 function featureList(){
  featurePane.replaceChildren();
  if(!draft)return;
@@ -266,6 +278,59 @@ function startupFields(host,obj,readonly=false,prefix=""){
   else field(host,obj,key,label,readonly);
  }
 }
+// The descriptor is supplied by the device driver. No chip-specific cases.
+function devicesEditor(host,cfg,drivers){
+ if(!drivers.length){host.append(el("p","Driver information unavailable (or Devices disabled). Update Dryad firmware to see detected devices.","note"));startupFields(host,cfg);return;}
+ const groups=new Map(),hourly=new Map(),claimed=new Set();
+ for(const d of drivers){
+  const key=d.bv||"Other devices";
+  if(!groups.has(key))groups.set(key,[]);groups.get(key).push(d);
+  if(d.hourly?.key){if(!hourly.has(d.hourly.key))hourly.set(d.hourly.key,{name:key,fields:[]});const h=hourly.get(d.hourly.key);for(const f of d.hourly.fields||[])h.fields.push(f);}
+ }
+ for(const [name,list] of [...groups].sort(([a],[b])=>a.localeCompare(b))){
+  const group=el("section",undefined,"device-group");group.append(el("h4",name));host.append(group);
+  for(const d of list){
+   const row=el("div",undefined,"device"),line=el("div",undefined,"device-line");
+   const status=el("span",d.status==="detected"?"●":"○","device-status "+(d.status==="detected"?"detected":""));status.title=d.status||"unknown";
+   line.append(status,el("strong",d.chip),el("span",d.description||""));row.append(line);group.append(row);
+   if(d.status!=="detected")row.append(el("div",d.status||"Unknown status","device-bv"));
+   const settings=Array.isArray(d.settings)?d.settings:[];
+   const address=settings.find(s=>s.format==="hex"),roms=settings.find(s=>s.format==="roms");
+   for(const s of settings)claimed.add(s.key);
+   if(address){
+    const value=()=>cfg[address.key]??address.default;
+    const hex=v=>typeof v==="number"?"0x"+v.toString(16).padStart(2,"0"):String(v??"");
+    const input=el("input");input.type="text";input.value=hex(value());input.title=address.label||"Address";input.disabled=!(address.key in cfg);input.setAttribute?.("aria-label",d.chip+" "+(address.label||"Address"));
+    const active=el("div",d.address!==undefined&&d.address!==value()?"In use: "+hex(d.address)+" · restart to apply":"","device-bv");
+    input.onchange=()=>{const v=input.value.trim();if(/^(0x[0-9a-f]+|[0-9]+)$/i.test(v)){const n=Number(v);if(Number.isSafeInteger(n)&&n>=(address.min??0)&&n<=(address.max??255))cfg[address.key]=n;}
+     input.value=hex(value());active.textContent=d.address!==undefined&&d.address!==value()?"In use: "+hex(d.address)+" · restart to apply":"";};
+    line.append(input);row.append(active);
+   }else if(d.bus)line.append(el("span",d.bus,"device-status"));
+   if(!roms&&d.properties?.length)row.append(el("div","BV: "+d.properties.join(", "),"device-bv"));
+   if(roms){
+    const saved=Array.isArray(cfg[roms.key])?cfg[roms.key]:[],detected=new Set(d.detected||[]),seen=new Set();
+    const add=(property,rom)=>{if(seen.has(rom))return;seen.add(rom);const r=el("div",undefined,"device-rom"),found=detected.has(rom);r.append(el("span",property||"Unassigned"),el("code",rom),el("span",(!found?"Not detected":!saved.includes(rom)?"Uncommissioned":"●"),"device-status "+(found&&saved.includes(rom)?"detected":"")));row.append(r);};
+    for(const i of d.instances||[])add(i.property,i.address);
+    for(const rom of detected)add("Unassigned",rom);
+    for(const rom of saved)add("Configured",rom);
+    if(!seen.size)row.append(el("div","No probes","device-bv"));
+   }
+   const other=settings.filter(s=>s!==address&&s!==roms&&Object.prototype.hasOwnProperty.call(cfg,s.key));
+   if(other.length){const detail=el("details"),label=el("summary","Settings");detail.append(label);for(const s of other)field(detail,cfg,s.key,s.label||s.key);row.append(detail);}
+  }
+ }
+ const acquisition=el("section",undefined,"device-group");acquisition.append(el("h4","Acquisition"));
+ for(const [key,label] of [["period_ms","Period (ms)"],["fast","FAST"]])if(key in cfg){field(acquisition,cfg,key,label);claimed.add(key);}
+ if(acquisition.childElementCount>1)host.append(acquisition);
+ if(cfg.hourly){const section=el("section",undefined,"device-group");section.append(el("h4","Hourly averaging"));
+  for(const [key,h] of hourly){if(!(key in cfg.hourly))continue;field(section,cfg.hourly,key,h.name);if(h.fields.length)section.append(el("div",h.fields.map(f=>f[0]).join(", "),"device-bv"));}
+  // Preserve settings for a driver which is currently unavailable.
+  for(const key of Object.keys(cfg.hourly))if(!hourly.has(key))field(section,cfg.hourly,key,key);
+  host.append(section);claimed.add("hourly");
+ }
+ // Future settings not described by a driver remain accessible, not silently lost.
+ for(const key of Object.keys(cfg))if(!claimed.has(key))field(host,cfg,key);
+}
 function startupEditor(host,header){
  const cfg=draft.config[chosen],enabled=draft.features[chosen];
  if(enabled!==undefined){const label=el("label"),check=el("input");check.type="checkbox";check.checked=enabled;check.disabled=true;label.append(el("span","Enabled"),check);header.append(label);}
@@ -288,7 +353,8 @@ function startupEditor(host,header){
    finally{client.close();save.disabled=false;}
   };
  }
- if(cfg&&typeof cfg==="object")startupFields(host,cfg,chosen==="i2c");
+ if(cfg&&chosen==="sensors"&&activeNode.platform==="dryad")devicesEditor(host,cfg,draft.drivers||[]);
+ else if(cfg&&typeof cfg==="object")startupFields(host,cfg,chosen==="i2c");
  else if(!cfg)host.append(el("p","No additional parameters."));
 }
 async function load(key){
@@ -301,7 +367,13 @@ async function load(key){
     const identity=await client.get("/CORE/ID"),startup=await client.get("/CORE/Config/startup");
     if(request!==generation)return;
     if(!startup?.features||!startup?.config)throw Error("Invalid CORE startup document");
-    draft={identity,features:startup.features,config:startup.config,startup};featureList();
+    const drivers=[];
+    if(typeof client.list==="function"){
+     const ids=await client.list("/CORE/Devices/");
+     for(const id of ids){if(request!==generation)return;if(typeof id==="string"&&id.startsWith("/CORE/Devices/"))drivers.push(await client.get(id));}
+    }
+    if(request!==generation)return;
+    draft={identity,features:startup.features,config:startup.config,startup,drivers};featureList();
    }finally{client.close();}
    return;
   }
@@ -395,4 +467,5 @@ OBS_WS.subscribe(e=>{
 });
 CORE_CONNECTION.subscribe(refresh);refresh();
 })();
+
 
