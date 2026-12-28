@@ -86,11 +86,12 @@
     const v=OBS_LIVE_RTDB.AL[mid]?.value;
     return ['series','mission'].includes(v?.form)||!!v&&typeof v==='object'&&Number.isFinite(v.start_ts)&&Number.isFinite(v.interval)&&Number.isInteger(v.count)&&v.count>0&&Object.hasOwn(v,'P00');
   }
+  const plottable=v=>Number.isFinite(v)||typeof v==="boolean";
   function numericKeys(mid){
     if(['series','mission'].includes(OBS_LIVE_RTDB.AL[mid]?.value?.form))return ['series'];
     if(isProfile(mid))return [];
     const value=OBS_LIVE_RTDB.AL[mid]?.value;
-    return value!==null&&typeof value==='object'?Object.keys(value).filter(k=>Number.isFinite(value[k])):Number.isFinite(value)?['value']:[];
+    return value!==null&&typeof value==='object'?Object.keys(value).filter(k=>plottable(value[k])):plottable(value)?['value']:[];
   }
   function selectedKeys(mid){
     const doc=OBS_LIVE_RTDB.AL[mid];

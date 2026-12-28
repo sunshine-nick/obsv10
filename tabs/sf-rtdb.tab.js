@@ -180,7 +180,7 @@ function checkbox(p,mid,key){
 }
 function leaf(parent,name,v,unit,p,mid,key){
  const row=document.createElement("div");row.className="leaf";
- if(Number.isFinite(v)&&mid!==undefined)row.append(checkbox(p,mid,key));
+ if((Number.isFinite(v)||typeof v==="boolean")&&mid!==undefined)row.append(checkbox(p,mid,key));
  const k=document.createElement("span");k.className="key";k.textContent=name;
  const text=document.createElement("span");text.className="value";text.textContent=(v===undefined?"—":JSON.stringify(v))+(unit?" "+unit:"");
  row.append(k,text);parent.append(row);
@@ -232,7 +232,7 @@ function rebuildChart(){
  const bindings=[...selection.values()].filter(b=>sources.has(b.mid)).map(({mid,key})=>({mid,key}));
  if(!bindings.length){chartStatus.textContent="Select metrics from any open RTDB";return;}
  try{
-  const desc=NX.defaultChart(bindings,chartAdapter,engine);if(!desc)throw Error("No numeric series selected");
+  const desc=NX.defaultChart(bindings,chartAdapter,engine);if(!desc)throw Error("No plottable series selected");
   const div=document.createElement("div");div.style.cssText="width:100%;height:100%";plot.append(div);chartStatus.textContent="";
   inst=engine.create({div,barDiv:bar,desc,hideExtraButtons:true,onlog:m=>{if(token===generation)chartStatus.textContent=String(m);}});
   inst.viewMins=minutes*60000;

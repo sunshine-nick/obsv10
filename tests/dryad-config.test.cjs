@@ -12,13 +12,13 @@ const nodes=new Map(),q=s=>{if(!nodes.has(s))nodes.set(s,new Element(s));return 
 let action,rows,refresh;const calls=[];
 const dryad={key:"expected:d0",name:"d0",type:"DRYAD",online:true,parentKey:"primary",target:{url:"ws://d0:8081/ws",mode:"dryad"}};
 const root={key:"primary",name:"Hermes",type:"HERMES",online:true,primary:true,target:{url:"ws://hermes:8081/",mode:"hermes"}};
-const startup={_id:"/CORE/Config/startup",features:{sensors:true,relay:true,pid:true},config:{relay:{gpio:3},pid:{gpio:4,kp:10,period_ms:5000},sensors:{period_ms:10000,hourly:{climate:false,flow:false}}}};
+const startup={_id:"/CORE/Config/startup",features:{sensors:true,relay:true,pid:true},config:{relay:{gpio:3},pid:{gpio:4,kp:10,period_ms:5000,heat:true},sensors:{period_ms:10000,hourly:{climate:false,flow:false}}}};
 startup.config.sensors.aht20=56;startup.config.sensors.owt_roms=["2800000000000001"];
 const descriptors={
  aht20:{chip:"AHT20",description:"Temperature / humidity",bv:"climate0",status:"detected",address:56,properties:["temp0","humi0"],settings:[{key:"aht20",label:"Address",format:"hex",default:56}],hourly:{key:"climate",fields:[["temp0","temp0_avg","temp0_min","temp0_max"]]}},
  ds18b20:{chip:"DS18B20",description:"Temperature",bv:"flow0",status:"detected",properties:["temp0"],bus:"1-Wire",instances:[{property:"temp0",address:"2800000000000001"}],detected:["2800000000000001","2800000000000002"],settings:[{key:"owt_roms",format:"roms"}],hourly:{key:"flow",fields:[]}},
  relay:{feature:"relay",chip:"Relay",description:"Output device",bv:"valve0",direction:"output",status:"ready",settings:[{key:"gpio",label:"GPIO",default:3}]},
- pid:{feature:"pid",chip:"PID",description:"Virtual output",bv:"pid0",direction:"output",status:"ready",properties:["op","pv","sp","kp"],settings:[{key:"gpio",label:"GPIO",default:4},{key:"kp",label:"Kp",default:10},{key:"period_ms",label:"Scan (ms)",default:10000}]}
+ pid:{feature:"pid",chip:"PID",description:"Virtual output",bv:"pid0",direction:"output",status:"ready",properties:["op","pv","sp","kp"],settings:[{key:"gpio",label:"GPIO",default:4},{key:"kp",label:"Kp",default:10},{key:"period_ms",label:"Scan (ms)",default:10000},{key:"heat",label:"Heating (unchecked = cooling)",default:true}]}
 };
 let stored=structuredClone(startup),writeMode="ok",readMode="ok",withoutPID=false;
 const context=vm.createContext({URL,ResizeObserver:class{observe(){}},document:{createElement:t=>new Element(t)},inittab:()=>({querySelector:q}),
@@ -66,7 +66,8 @@ function all(node){return [node,...node.children.flatMap(all)];}
  const gain=all(out).find(n=>n.tagName==="label"&&n.children[0]?.textContent==="Kp").children[1];gain.value=2.5;gain.valueAsNumber=2.5;gain.onchange();
  const scan=all(out).find(n=>n.tagName==="label"&&n.children[0]?.textContent==="Scan (ms)").children[1];assert.equal(scan.value,5000);scan.value=1000;scan.valueAsNumber=1000;scan.onchange();
  const gpio=all(out).filter(n=>n.tagName==="label"&&n.children[0]?.textContent==="GPIO").map(n=>n.children[1]);assert.deepEqual(gpio.map(n=>n.value).sort(),[3,4]);gpio.find(n=>n.value===4).valueAsNumber=5;gpio.find(n=>n.value===4).onchange();
- await save.onclick();assert.equal(stored.config.pid.kp,2.5);assert.equal(stored.config.pid.period_ms,1000);assert.equal(stored.config.sensors.period_ms,10000);assert.equal(stored.config.pid.gpio,5);assert.equal(stored.config.relay.gpio,3);
+ const heat=all(out).find(n=>n.tagName==="label"&&n.children[0]?.textContent==="Heating (unchecked = cooling)").children[1];assert.equal(heat.type,"checkbox");assert.equal(heat.checked,true);heat.checked=false;heat.onchange();
+ await save.onclick();assert.equal(stored.config.pid.heat,false);assert.equal(stored.config.pid.kp,2.5);assert.equal(stored.config.pid.period_ms,1000);assert.equal(stored.config.sensors.period_ms,10000);assert.equal(stored.config.pid.gpio,5);assert.equal(stored.config.relay.gpio,3);
  const select=name=>q(".features").children.find(n=>n.textContent===name).onclick();
  const clickSave=()=>all(out).find(n=>n.tagName==="button"&&n.textContent==="Save").onclick();
  const toggle=()=>all(out).find(n=>n.tagName==="label"&&n.children[0]?.textContent==="Enabled").children[1];
@@ -76,7 +77,7 @@ function all(node){return [node,...node.children.flatMap(all)];}
  select("Relay");assert.equal(all(out).filter(n=>n.tagName==="input").length,1);assert.equal(toggle().checked,true);
  // Re-enable a feature whose descriptor was absent at boot.
  withoutPID=true;dryad.online=false;refresh();dryad.online=true;refresh();action.handler(row);await tick();select("PID");const again=toggle();assert.equal(again.checked,false);again.checked=true;again.onchange();await clickSave();select("Devices");
- assert(all(out).some(n=>n.textContent==="Driver descriptor unavailable until startup."));assert(all(out).some(n=>n.textContent==="valve0"));assert.equal(stored.features.pid,true);assert.equal(stored.config.pid.kp,2.5);
+ assert(all(out).some(n=>n.textContent==="Driver descriptor unavailable until startup."));assert(all(out).some(n=>n.textContent==="valve0"));assert.equal(stored.features.pid,true);assert.equal(stored.config.pid.kp,2.5);assert.equal(stored.config.pid.heat,false);
  console.log("PASS: Dryad CONFIG selection, lazy document access, nested hourly settings, persistent save and WS2 release");
 })().catch(e=>{console.error(e);process.exitCode=1;});
 

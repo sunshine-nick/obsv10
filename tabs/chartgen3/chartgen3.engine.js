@@ -172,7 +172,7 @@
     const data = (Array.isArray(desc.series) ? desc.series : []).map(s => {
       const trace = clone(s.plotly) || {};
       trace.type = trace.type || "scatter";
-      trace.mode = trace.mode || "lines";
+      if(trace.type==="scatter")trace.mode = trace.mode || "lines";
       trace.name = trace.name || s.key;
       trace.yaxis = s.y || "y";
       trace.x = [];

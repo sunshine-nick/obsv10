@@ -23,7 +23,7 @@ function render(){
     return V10.keys(mid).filter(key=>V10.AL[mid]?.view_chart_keys?.has(key));
   };
   const mids=[...selection].filter(mid=>keysFor(mid).length);
-  if(!mids.length){status.textContent="No numeric series selected";return;}
+  if(!mids.length){status.textContent="No plottable series selected";return;}
   let desc;try{desc=window.NX.defaultChart(mids.flatMap(mid=>keysFor(mid).map(key=>({mid,key}))));}catch(e){status.textContent=e.message;return;}
   const div=document.createElement("div");div.style.cssText="width:100%;height:100%";plot.append(div);
   status.textContent="";

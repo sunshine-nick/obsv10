@@ -22,7 +22,8 @@
   };
   const axes={},series=[],groupsByUnit=new Map();
   mids.forEach(mid=>keysFor(mid).forEach(key=>{
-    const unit=unitFor(mid,key),group=unit?"unit:"+unit:"mid:"+mid+"."+key;
+    const digital=V10.isBoolean?.(mid,key)===true;
+    const unit=digital?"State":unitFor(mid,key),group=digital?"boolean":unit?"unit:"+unit:"mid:"+mid+"."+key;
     const existing=groupsByUnit.has(group),i=existing?groupsByUnit.get(group):groupsByUnit.size;
     if(i>=4)throw Error("Select metrics with up to four distinct Y-axis scales");
     groupsByUnit.set(group,i);
@@ -32,7 +33,8 @@
       linecolor:color,tickcolor:color,tickfont:{color},title:{text:unit||label(mid),font:{color}}};
     // Temporary unit-based quick-look defaults until named Y-axis assignments.
     const defaults=V10.axisDefaults(mid);
-    if(!defaults.autoRange){axis.autorange=false;axis.range=[defaults.min,defaults.max];if(defaults.dtick>0)axis.dtick=defaults.dtick;}
+    if(digital){axis.autorange=false;axis.range=[0,1.08];axis.tickmode="array";axis.tickvals=[0,1];axis.ticktext=["false","true"];}
+    else if(!defaults.autoRange){axis.autorange=false;axis.range=[defaults.min,defaults.max];if(defaults.dtick>0)axis.dtick=defaults.dtick;}
     if(i)axis.overlaying="y";
     const axisKey=i===0?"yaxis":"yaxis"+(i+1);
     if(!existing)axes[axisKey]=axis;
@@ -41,7 +43,11 @@
       const shared=axes[axisKey],neutral="#c8d0dc";
       shared.linecolor=neutral;shared.tickcolor=neutral;shared.tickfont={color:neutral};shared.title.font={color:neutral};
     }
-      series.push({mid,key,y,timebase:V10.timebase(mid),plotly:{type:"scatter",mode:"lines",name:key==="value"||isLR(mid)?label(mid):label(mid)+"."+key,line:{color:colors[series.length%colors.length],width:2.5,dash:"solid"},fill:"none",opacity:1}});
+      const name=key==="value"||isLR(mid)?label(mid):label(mid)+"."+key;
+      // A fixed-width blip marks each observed true sample; it does not interpolate duration across missing data.
+      const plotly=digital?{type:"bar",name,marker:{color},width:10000,opacity:0.95,hovertemplate:"%{x}<br>State: %{y:.0f}<extra>%{fullData.name}</extra>"}:
+        {type:"scatter",mode:"lines",name,line:{color,width:2.5,dash:"solid"},fill:"none",opacity:1};
+      series.push({mid,key,y,timebase:V10.timebase(mid),plotly});
   }));
   const css=getComputedStyle(document.documentElement);
   const layout={paper_bgcolor:"#101623",plot_bgcolor:"#0c1220",font:{color:"#ffffff",size:parseInt(css.getPropertyValue("--fs_panel"))||14},autosize:true,
