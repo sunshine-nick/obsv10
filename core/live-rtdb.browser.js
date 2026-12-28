@@ -12,7 +12,7 @@ function createContext(notify=()=>{},getHistory=()=>Promise.resolve(null),prefix
  const core=CORE_RTDB.createRTDB({events,state:{AL},remoteHistory:true,config:{rtdb:{history_size:10080,decimation,flush_samples:20},ffdb:{enabled:false}}});
  const BV=new Proxy(Object.create(null),{get(_,mid){return AL[mid]?.dv_local?AL[mid].value:undefined;}});
  events.on('rtdb.remote.load',request=>{
-  Promise.resolve().then(()=>getHistory(request.mid)).then(
+  Promise.resolve().then(()=>getHistory?getHistory(request.mid):null).then(
    document=>events.emit('rtdb.remote.loaded',{...request,document}),
    error=>events.emit('rtdb.remote.loaded',{...request,error:String(error)})
   );

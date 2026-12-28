@@ -12,7 +12,9 @@ assert.equal(sandbox.OBS_LIVE_RTDB.AL.temp.value,21);
 assert.equal(temp.AL.temp.value,17);
 const n=events.length;temp.receive(message(18,2000));assert(events.slice(n).every(e=>e[0].startsWith('temp.')));
 temp.clear();assert.equal(temp.AL.temp,undefined);assert.equal(sandbox.OBS_LIVE_RTDB.AL.temp.value,21);
+const dryad=sandbox.OBS_RTDB_CONTEXT.create(()=>{},null,'dryad.');
+dryad.receive(message(16,1000));await new Promise(setImmediate);assert.equal(dryad.AL.temp.value,16);
+dryad.clear();assert.equal(dryad.AL.temp,undefined);dryad.close();
 console.log('PASS: independent primary and temporary RTDB contexts');
 
 })().catch(e=>{console.error(e);process.exitCode=1;});
-

@@ -35,13 +35,13 @@ panel.innerHTML=`<style>
 .sfrtdb .plot{flex:1;min-height:0;position:relative}.sfrtdb .chartbar{display:flex;gap:4px}
 </style><div class="sfrtdb"><nav aria-label="Semantic Fabric"></nav><section class="filter" hidden aria-label="Sparse Egress"><div class="head"><h3>Sparse Egress</h3><button class="filter-close" type="button" aria-label="Close sparse filter">×</button></div><div class="filter-name"></div><p class="filter-status status"></p><div class="filter-list"></div></section><div class="work"><p class="notice"></p><div class="panels"></div><section class="chart" hidden><h3>Chart</h3><div class="plot"></div><div class="chartbar"></div><p class="chartstatus status"></p></section></div></div>`;
 const q=s=>panel.querySelector(s),layout=q(".sfrtdb"),filterPane=q(".filter"),filterList=q(".filter-list"),filterStatus=q(".filter-status"),panels=q(".panels"),notice=q(".notice"),chart=q(".chart"),plot=q(".plot"),bar=q(".chartbar"),chartStatus=q(".chartstatus");
-const inventory=SF_TREE.createInventory(),canBrowse=r=>r.online&&!!r.target?.url&&["hermes","janus"].includes(r.target.mode)&&r.type!=="DRYAD";
+const inventory=SF_TREE.createInventory(),canBrowse=r=>r.online&&!!r.target?.url&&["hermes","janus","dryad"].includes(r.target.mode),canSparse=r=>canBrowse(r)&&r.target.mode!=="dryad";
 const canonical=url=>new URL(url).href;
 const EE=IRIS_EE,active=new Map(),AL=Object.create(null),sources=new Map(),selection=new Map();
 let currentKey="",scope="",signature="",nextId=0,chartDirty=false,inst=null,chartAdapter=null,engine=null,generation=0,minutes=60;
 let filter=null;
 const pending=[];let wake=false;
-const tree=SF_TREE.create({host:q("nav"),actions:[{id:"rtdb",label:"Open RTDB",when:canBrowse,handler:choose},{id:"sparse-egress",label:"Sparse Egress",when:canBrowse,handler:openFilter}]});
+const tree=SF_TREE.create({host:q("nav"),actions:[{id:"rtdb",label:"Open RTDB",when:canBrowse,handler:choose},{id:"sparse-egress",label:"Sparse Egress",when:canSparse,handler:openFilter}]});
 function closeFilter(){filter=null;filterPane.hidden=true;layout.classList.remove("filter-open");filterList.replaceChildren();}
 q(".filter-close").onclick=closeFilter;
 function openFilter(row){
@@ -131,14 +131,15 @@ function choose(row){
   p.dirty=true;if(event==="obs.live.metric"&&data.kind==="bv"){
    const id=idFor(p,data.mid);if(!sources.has(id)&&[...selection.values()].some(b=>b.mid===id))chartDirty=true;AL[id]=p.context.AL[data.mid];sources.set(id,{panel:p,mid:data.mid});
   }
- },mid=>p.history.get("/RTDB/"+mid),"obs.sf.rtdb."+p.id+".");
+ },row.target.mode==="dryad"?null:mid=>p.history.get("/RTDB/"+mid),"obs.sf.rtdb."+p.id+".");
  p.element.querySelector("h3").textContent=p.name;p.element.querySelector("h3").title=p.name;
  p.element.querySelector(".close").onclick=()=>close(p);p.view.onchange=()=>{p.dirty=true;render(p);};
  active.set(url,p);currentKey=p.key;panels.append(element);chart.hidden=false;chartDirty=true;notice.textContent="";
  // History uses this same temporary socket, never the primary FFDB cache or a third device socket.
  const shared={state:()=>({state:p.state,url}),send:data=>{if(p.socket?.readyState!==WebSocket.OPEN)return false;p.socket.send(data);return true;},subscribe:fn=>{p.listeners.add(fn);return()=>p.listeners.delete(fn);}};
  p.shared=shared;
- p.history=CORE_FFDB_TRANSPORT.create(url,{shared,streamPut:false});
+ if(row.target.mode==="dryad")p.sparse.parentElement.hidden=true;
+ else p.history=CORE_FFDB_TRANSPORT.create(url,{shared,streamPut:false});
  p.sparse.onchange=()=>setScope(p,p.sparse.checked);
  p.status.textContent="Connecting…";
  try{
@@ -250,4 +251,3 @@ globalThis.OBS_SF_RTDB_CONNECTIONS=Object.freeze({get:url=>active.get(canonical(
 CORE_CONNECTION.subscribe(refresh);refresh();
 window.addEventListener("pagehide",()=>{for(const p of [...active.values()])close(p);inst?.destroy();},{once:true});
 })();
-
