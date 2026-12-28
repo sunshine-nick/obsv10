@@ -32,6 +32,9 @@ panel.innerHTML=`<style>
 .cfgv10{--path3:color-mix(in srgb,var(--bg2) 64%,#d98a42 36%)}
 .cfgv10 .editor .featurehead{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;min-height:26px}
 .cfgv10 .editor .featurehead h3{margin:0}
+.cfgv10 .editor .startup-save{background:#913e19;border-color:#913e19;color:#fff}
+.cfgv10 .editor .startup-save:not(:disabled):hover,.cfgv10 .editor .startup-save:active{border-color:var(--acc3)}
+.cfgv10 .editor .startup-save:disabled{opacity:.55;cursor:default}
 .cfgv10 .editor .featurehead label{display:flex;align-items:center;gap:8px;font-size:.85em}
 .cfgv10 .editor.nested{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:0;background:transparent;overflow:auto;align-items:start;gap:0;min-width:0}
 .cfgv10 .editor.nested .master{background:var(--path2);border-radius:10px;padding:12px 0 12px 16px;min-width:0}
@@ -267,19 +270,27 @@ function startupFields(host,obj,readonly=false){
 function startupEditor(host,header){
  const cfg=draft.config[chosen],enabled=draft.features[chosen];
  if(enabled!==undefined){const label=el("label"),check=el("input");check.type="checkbox";check.checked=enabled;check.disabled=true;label.append(el("span","Enabled"),check);header.append(label);}
+ if(cfg&&chosen!=="i2c"){
+  // Keep the permanent save action above the scrollable parameter list.
+  const save=el("button","Save","startup-save");save.type="button";header.append(save);
+  const status=el("p","Permanent settings take effect after restart.","note");host.append(status);
+  const node=activeNode,doc=draft.startup;
+  save.onclick=async()=>{
+   save.disabled=true;status.textContent="Saving…";
+   const client=CORE_FFDB.open(node.url,node.mode,OBS_WS);
+   const submitted=JSON.parse(JSON.stringify(doc));
+   try{
+    if(await client.put("/CORE/Config/startup",submitted)!==true)throw Error("Save not confirmed by "+node.name);
+    const stored=await client.get("/CORE/Config/startup");
+    if(JSON.stringify(stored)!==JSON.stringify(submitted))throw Error("Saved configuration differs from requested settings");
+    status.textContent="Saved — restart "+node.name+" to apply.";
+   }
+   catch(e){status.textContent=e.message||String(e);}
+   finally{client.close();save.disabled=false;}
+  };
+ }
  if(cfg&&typeof cfg==="object")startupFields(host,cfg,chosen==="i2c");
  else if(!cfg)host.append(el("p","No additional parameters."));
- if(!cfg||chosen==="i2c")return;
- const save=el("button","Save");const status=el("p","Permanent settings take effect after restart.","note");
- host.append(save,status);
- const node=activeNode,doc=draft.startup;
- save.onclick=async()=>{
-  save.disabled=true;status.textContent="Saving…";
-  const client=CORE_FFDB.open(node.url,node.mode,OBS_WS);
-  try{await client.put("/CORE/Config/startup",doc);status.textContent="Saved — restart "+node.name+" to apply.";}
-  catch(e){status.textContent=e.message||String(e);}
-  finally{client.close();save.disabled=false;}
- };
 }
 async function load(key){
  const r=model().find(r=>r.key===key);if(!r||!canConfigure(r))return;
@@ -385,7 +396,3 @@ OBS_WS.subscribe(e=>{
 });
 CORE_CONNECTION.subscribe(refresh);refresh();
 })();
-
-
-
-
