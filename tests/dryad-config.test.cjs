@@ -32,8 +32,8 @@ function all(node){return [node,...node.children.flatMap(all)];}
  assert.deepEqual(calls,[["get","/CORE/ID"],["get","/CORE/Config/startup"],["close"]]);
  const sensors=q(".features").children.find(n=>n.textContent==="sensors");assert(sensors);sensors.onclick();
  const out=q(".editor");assert(out.children[0].children.some(n=>n.tagName==="button"&&n.textContent==="Save"),"Save must be in the heading, before fields");
- const group=all(out).find(n=>n.className==="startup-group"&&n.children[0]?.textContent==="hourly");assert(group&&group.children[1].className==="startup-group-fields");
- const field=all(out).find(n=>n.tagName==="label"&&n.children[0]?.textContent==="climate");
+ assert(out.children.some(n=>n.tagName==="label"&&n.children[0]?.textContent==="hourly : flow"));
+ const field=all(out).find(n=>n.tagName==="label"&&n.children[0]?.textContent==="hourly : climate");
  assert(field&&field.children[1].type==="checkbox");field.children[1].checked=true;field.children[1].onchange();
  await all(out).find(n=>n.tagName==="button"&&n.textContent==="Save").onclick();
  assert.deepEqual(calls[3],["put","/CORE/Config/startup",{...startup,config:{sensors:{period_ms:10000,hourly:{climate:true,flow:false}}}}]);

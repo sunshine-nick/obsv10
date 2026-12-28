@@ -35,11 +35,6 @@ panel.innerHTML=`<style>
 .cfgv10 .editor .startup-save{background:#913e19;border-color:#913e19;color:#fff}
 .cfgv10 .editor .startup-save:not(:disabled):hover,.cfgv10 .editor .startup-save:active{border-color:var(--acc3)}
 .cfgv10 .editor .startup-save:disabled{opacity:.55;cursor:default}
-.cfgv10 .editor .startup-group{margin:0;padding:0 0 8px;border:0;min-width:0}
-.cfgv10 .editor .startup-group-title{padding:9px 0 6px;font-weight:600;color:var(--text)}
-.cfgv10 .editor .startup-group-fields{background:var(--path3);border-radius:6px;padding:0 0 4px;min-width:0}
-.cfgv10 .editor .startup-group-fields>.field>span,.cfgv10 .editor .startup-group-fields>.startup-group>.startup-group-title{padding-left:16px}
-.cfgv10 .editor .startup-group-fields>.startup-group>.startup-group-fields{margin-left:16px}
 .cfgv10 .editor .featurehead label{display:flex;align-items:center;gap:8px;font-size:.85em}
 .cfgv10 .editor.nested{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:0;background:transparent;overflow:auto;align-items:start;gap:0;min-width:0}
 .cfgv10 .editor.nested .master{background:var(--path2);border-radius:10px;padding:12px 0 12px 16px;min-width:0}
@@ -262,14 +257,13 @@ function editor(){
  if(nested&&selectedItem){const detail=el("div",undefined,"itemdetail");itemEditor(detail);if(detail.childElementCount){out.classList.add("has-detail");out.append(detail);alignDetail();}}
  positionEditor();
 }
-// Generic permanent startup document editor; nested objects use the
-// existing field widgets. Arrays and hardware-only pins are read-only.
-function startupFields(host,obj,readonly=false){
+// Generic permanent startup document editor; nested keys use flat path labels.
+// Arrays and hardware-only pins are read-only.
+function startupFields(host,obj,readonly=false,prefix=""){
  for(const [key,value] of Object.entries(obj)){
-  if(value&&typeof value==="object"&&!Array.isArray(value)){
-   const group=el("div",undefined,"startup-group"),title=el("div",key,"startup-group-title"),fields=el("div",undefined,"startup-group-fields");
-   group.append(title,fields);startupFields(fields,value,readonly);host.append(group);
-  }else field(host,obj,key,key,readonly);
+  const label=prefix?prefix+" : "+key:key;
+  if(value&&typeof value==="object"&&!Array.isArray(value))startupFields(host,value,readonly,label);
+  else field(host,obj,key,label,readonly);
  }
 }
 function startupEditor(host,header){
