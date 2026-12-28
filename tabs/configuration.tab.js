@@ -294,12 +294,14 @@ function startupFields(host,obj,readonly=false,prefix=""){
   else field(host,obj,key,label,readonly);
  }
 }
-// The descriptor is supplied by the device driver. No chip-specific cases.
+// Independently enabled device features retain their own storage sections.
+const deviceFeatures=["relay","pid"];
+// The descriptor is supplied by the device driver. No chip-specific rendering.
 function devicesEditor(host,cfg,drivers){
- if(!drivers.length){host.append(el("p","Driver information unavailable (or Devices disabled). Update Dryad firmware to see detected devices.","note"));startupFields(host,cfg);return;}
- const groups=new Map(),hourly=new Map(),claimed=new Set();
+ if(!drivers.length)host.append(el("p","No active driver descriptors available.","note"));
+ const groups=new Map(),hourly=new Map(),claimed=new Set(),owners=new Set();
  for(const d of drivers){
-  const key=d.bv||"Other devices";
+  const key=d.bv||"Other devices";owners.add(d.feature||"sensors");
   if(!groups.has(key))groups.set(key,[]);groups.get(key).push(d);
   if(d.hourly?.key){if(!hourly.has(d.hourly.key))hourly.set(d.hourly.key,{name:key,fields:[]});const h=hourly.get(d.hourly.key);for(const f of d.hourly.fields||[])h.fields.push(f);}
  }
@@ -307,12 +309,14 @@ function devicesEditor(host,cfg,drivers){
   const group=el("section",undefined,"device-group");group.append(el("h4",name));host.append(group);
   for(const d of list){
    const row=el("div",undefined,"device"),line=el("div",undefined,"device-line");
-   const status=el("span",d.status==="detected"?"●":"○","device-status "+(d.status==="detected"?"detected":""));status.title=d.status||"unknown";
+   const owner=d.feature||"sensors",cfg=draft.config[owner]||{};
+   const ready=d.status==="detected"||d.status==="ready";
+   const status=el("span",ready?"●":"○","device-status "+(ready?"detected":""));status.title=d.status||"unknown";
    line.append(status,el("strong",d.chip),el("span",d.description||""));row.append(line);group.append(row);
-   if(d.status!=="detected")row.append(el("div",d.status||"Unknown status","device-bv"));
+   if(!ready)row.append(el("div",d.status||"Unknown status","device-bv"));
    const settings=Array.isArray(d.settings)?d.settings:[];
    const address=settings.find(s=>s.format==="hex"),roms=settings.find(s=>s.format==="roms");
-   for(const s of settings)claimed.add(s.key);
+   if(owner==="sensors")for(const s of settings)claimed.add(s.key);
    if(!roms&&d.properties?.length)line.append(el("span","BV: "+d.properties.join(", "),"device-bv"));
    if(address){
     const value=()=>cfg[address.key]??address.default;
@@ -332,8 +336,15 @@ function devicesEditor(host,cfg,drivers){
     if(!seen.size)row.append(el("div","No probes","device-bv"));
    }
    const other=settings.filter(s=>s!==address&&s!==roms&&Object.prototype.hasOwnProperty.call(cfg,s.key));
+   if(owner!=="sensors"&&drivers.filter(x=>(x.feature||"sensors")===owner).length===1)for(const key of Object.keys(cfg))if(!settings.some(s=>s.key===key))other.push({key,label:key});
    if(other.length){const detail=el("details"),label=el("summary","Settings");detail.append(label);for(const s of other)field(detail,cfg,s.key,s.label||s.key);row.append(detail);}
   }
+ }
+ // Newly enabled features may not have exported a descriptor until restart.
+ for(const owner of deviceFeatures){
+  if(draft.features[owner]!==true||owners.has(owner)||!draft.config[owner])continue;
+  const group=el("section",undefined,"device-group");group.append(el("h4",featureLabel(owner)),el("p","Driver descriptor unavailable until startup.","note"));host.append(group);
+  startupFields(group,draft.config[owner]);
  }
  const acquisition=el("section",undefined,"device-group device-acquisition");acquisition.append(el("h4","Acquisition"));
  for(const [key,label] of [["period_ms","Period (ms)"],["fast","FAST"]])if(key in cfg){field(acquisition,cfg,key,label);claimed.add(key);}
@@ -349,7 +360,7 @@ function devicesEditor(host,cfg,drivers){
 }
 function startupEditor(host,header){
  const cfg=draft.config[chosen],enabled=draft.features[chosen];
- if(enabled!==undefined){const label=el("label"),check=el("input");check.type="checkbox";check.checked=enabled;check.disabled=activeNode.platform!=="dryad"||!["relay","pid"].includes(chosen);check.onchange=()=>{draft.features[chosen]=check.checked;featureList();};label.append(el("span","Enabled"),check);header.append(label);}
+ if(enabled!==undefined){const label=el("label"),check=el("input");check.type="checkbox";check.checked=enabled;check.disabled=activeNode.platform!=="dryad"||!deviceFeatures.includes(chosen);check.onchange=()=>{draft.features[chosen]=check.checked;featureList();};label.append(el("span","Enabled"),check);header.append(label);}
  if(cfg&&chosen!=="i2c"){
   // Keep the permanent save action above the scrollable parameter list.
   const save=el("button","Save","startup-save");save.type="button";header.append(save);
@@ -369,8 +380,11 @@ function startupEditor(host,header){
    finally{client.close();save.disabled=false;}
   };
  }
- const drivers=(draft.drivers||[]).filter(d=>(d.feature||"sensors")===chosen);
- if(cfg&&activeNode.platform==="dryad"&&(chosen==="sensors"||drivers.length))devicesEditor(host,cfg,drivers);
+ if(activeNode.platform==="dryad"&&deviceFeatures.includes(chosen)){
+  return; // Activation only; all device parameters live in Devices.
+ }
+ const drivers=(draft.drivers||[]).filter(d=>draft.features[d.feature||"sensors"]!==false);
+ if(cfg&&activeNode.platform==="dryad"&&chosen==="sensors")devicesEditor(host,cfg,drivers);
  else if(cfg&&typeof cfg==="object")startupFields(host,cfg,chosen==="i2c");
  else if(!cfg)host.append(el("p","No additional parameters."));
 }
