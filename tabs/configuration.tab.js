@@ -86,10 +86,10 @@ featurePane.addEventListener("scroll",positionEditor,{passive:true});
 let egressGeneration=0;
 let draft=null,expectedDraft=null,expectedError="",chosen="",activeNode=null,selectedItem=null;
 const drafts=new Map();
-let selected="",signature="",inventoryRoot="",generation=0;
+let selected="",signature="",inventoryRoot="",generation=0,failedSelection="";
 const inventorySnapshot=SF_TREE.createInventory();
 const canConfigure=r=>r.online&&!!r.url;
-const sfTree=SF_TREE.create({host:nav,actions:[{id:"config",label:"Edit CORE configuration",when:canConfigure,handler:r=>{if(selected!==r.key)load(r.key);}}]});
+const sfTree=SF_TREE.create({host:nav,actions:[{id:"config",label:"Edit CORE configuration",when:canConfigure,handler:r=>{if(selected!==r.key||failedSelection===r.key)load(r.key);}}]});
 const canonical=u=>{try{return new URL(u).href;}catch{return u||"";}};
 function model(){
  const {rootURL,rows}=inventorySnapshot();
@@ -293,7 +293,7 @@ function startupEditor(host,header){
 }
 async function load(key){
  const r=model().find(r=>r.key===key);if(!r||!canConfigure(r))return;
- selected=key;signature="";refresh();const request=++generation;featurePane.replaceChildren();out.replaceChildren();chosen="";selectedItem=null;activeNode=r;draft=null;expectedDraft=null;expectedError="";
+ failedSelection="";selected=key;signature="";refresh();const request=++generation;featurePane.replaceChildren();out.replaceChildren();chosen="";selectedItem=null;activeNode=r;draft=null;expectedDraft=null;expectedError="";
  try{
   if(r.platform==="dryad"){
    const client=CORE_FFDB.open(r.url,r.mode,OBS_WS);
@@ -328,7 +328,7 @@ async function load(key){
   }
   if(!draft){draft={identity:{name:r.name},features:{},config:{}};out.textContent=expectedError||"CORE startup configuration unavailable.";}
   featureList();
- }catch(e){if(request===generation){drafts.delete(key);out.textContent="CORE configuration unavailable: "+(e.message||e);}}
+ }catch(e){if(request===generation){drafts.delete(key);failedSelection=key;out.textContent="CORE configuration unavailable: "+(e.message||e);const retry=el("button","Retry");retry.type="button";retry.onclick=()=>load(key);out.append(retry);}}
 }
 let pendingSave=null,saveStatus="";
 function remoteExpectedSave(url,request,data){
@@ -395,3 +395,4 @@ OBS_WS.subscribe(e=>{
 });
 CORE_CONNECTION.subscribe(refresh);refresh();
 })();
+
