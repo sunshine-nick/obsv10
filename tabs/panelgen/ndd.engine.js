@@ -27,7 +27,11 @@
     .ndd-cell{position:relative}
     .ndd-controls{display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:.8em;margin-top:3px}
     .ndd-controls.ndd-bounds{display:grid;grid-template-columns: auto minmax(0,1fr) auto minmax(0,1fr);gap:4px}
-    .ndd-bounds input{width:100%;box-sizing:border-box}
+    .ndd-box .ndd-controls.ndd-bounds{font-size:14px;flex:none;align-items:center}
+    .ndd-box .ndd-controls.ndd-bounds input{width:100%;min-width:0;box-sizing:border-box;padding:4px 5px}
+    .ndd-box .ndd-controls.ndd-bounds button{padding:5px 6px;font-size:inherit}
+    .ndd-cell:has(.ndd-bounds:not([hidden])) .reading{flex:none;line-height:1.15;font-size:min(var(--primary-size,2.1em),1.8em)}
+    .ndd-box .ndd-bounds .ndd-command-status{font-size:12px;line-height:1.25}
     .ndd-bounds button,.ndd-bounds .ndd-command-status{grid-column:span 2}
     .ndd-bounds .ndd-command-status{grid-column:1/-1}
     .ndd-controls[hidden]{display:none}
@@ -87,7 +91,7 @@
     return value.toLocaleString(undefined,{minimumFractionDigits:digits,maximumFractionDigits:digits});
   }
   function defaultPanel(mid,key){
-    const d=fresh();d.title=label(mid,key);d.design.width=controlMode(mid,key)==="bounds"?300:200;d.design.height=controlMode(mid,key)==="bounds"?165:controlMode(mid,key)?120:90;
+    const d=fresh();d.title=label(mid,key);d.design.width=controlMode(mid,key)==="bounds"?300:200;d.design.height=controlMode(mid,key)==="bounds"?185:controlMode(mid,key)?120:90;
     d.items=[{mid,key,role:"primary",precision:2}];return d;
   }
   function validate(doc,save=true){

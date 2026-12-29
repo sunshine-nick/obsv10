@@ -31,7 +31,7 @@ function request(spec){
    if(spec.action==="get_bounds"||spec.action==="set_bounds"){
     const b=a.bounds,valid=d?.cid===cid&&(t==="b"||t==="x")&&b?.key===spec.key&&CORE_UNITS.validBounds(b);
     const matches=spec.action==="get_bounds"||(b?.min===spec.min&&b?.max===spec.max);
-    finish(valid&&matches?null:"Acknowledged; bounds differ",valid?{min:b.min,max:b.max}:null);return;
+    finish(!valid?"ACK missing valid bounds":!matches?"Acknowledged; bounds differ":null,valid?{min:b.min,max:b.max}:null);return;
    }
    const confirmed=d?.cid===cid&&(spec.action==="set"?t==="s"&&value===spec.value:
      spec.active?t==="a"&&value===spec.value:t==="o");
