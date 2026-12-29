@@ -9,18 +9,33 @@ function render(){
  const primary=CORE_CONNECTION.primary();
  const primaryBody=q(".primary tbody");primaryBody.replaceChildren();
  if(primary){const tr=primaryBody.insertRow();for(const val of [primary.name,primary.type,primary.cid,primary.ip,primary.access_port,primary.health,primary.status,primary.seqnr])tr.insertCell().textContent=val??"—";}
- const rows=CORE_CONNECTION.rows().filter(r=>r.cid!==primary?.cid||r.relationship);q(".count").textContent="("+rows.length+")";
  const expected=CORE_CONNECTION.expected().filter(r=>!primary||r.cid!==primary.cid);
- // Keep the full configuration for Live List exchange status; display only enabled expectations.
  const enabledExpected=expected.filter(r=>r.enabled===true);
+ // Match the actual inventory: a source observation's expected flag can be
+ // stale (or false for a configured outbound APP). Never admit by name alone.
+ function directEntry(row){
+  return expected.find(e=>e.cid&&e.cid===row.cid)||
+   expected.find(e=>!e.cid&&e.mac&&row.mac&&String(e.mac).toUpperCase()===String(row.mac).toUpperCase()&&e.name===row.name&&String(e.type).toUpperCase()===String(row.type).toUpperCase())||
+   expected.find(e=>row.relationship==="direct"&&e.transport==="colink"&&e.id&&e.id===row.via&&(!e.cid||!row.cid||e.cid===row.cid));
+ }
+ function inheritedOwner(row){
+  return row.relationship==="inherited"&&expected.find(e=>e.transport==="colink"&&e.id&&e.id===row.via);
+ }
+ function visible(row){
+  if(row.cid===primary?.cid||row.admission==="rejected"||row.accepted===false||row.enabled===false)return false;
+  const entry=directEntry(row),owner=inheritedOwner(row);
+  if(owner&&owner.enabled!==true)return false;
+  return entry?entry.enabled===true:owner?.enabled===true;
+ }
+ const rows=CORE_CONNECTION.rows().filter(visible);q(".count").textContent="("+rows.length+")";
  const body=q(".live tbody");body.replaceChildren();
  function exchange(row){
   if(row.relationship==="inherited")return [undefined,undefined];
-  const entry=expected.find(e=>e.transport==="colink"&&(e.cid&&e.cid===row.cid||e.id&&row.relationship==="direct"&&row.via===e.id));
-  if(!entry)return [undefined,undefined];
+  const entry=directEntry(row);
+  if(!entry||entry.transport!=="colink")return [undefined,undefined];
   return [entry.enabled===true&&(entry.ingress===undefined||entry.ingress.enabled===true)?"On":"Off",entry.enabled===true&&entry.egress?.enabled===true?"On":"Off"];
  }
- for(const row of rows){const tr=body.insertRow();for(const val of [row.name||row.id,row.type,row.cid,row.ip||row.address,row.access_ip,row.access_port,row.transport,row.relationship,row.via,row.admission,typeof row.expected==='boolean'?(row.expected?'Yes':'No'):undefined,...exchange(row),row.health||row.verification,row.status,row.seqnr])tr.insertCell().textContent=val??"—";}
+ for(const row of rows){const tr=body.insertRow();for(const val of [row.name||row.id,row.type,row.cid,row.ip||row.address,row.access_ip,row.access_port,row.transport,row.relationship,row.via,row.admission,directEntry(row)?.enabled===true?"Yes":inheritedOwner(row)?.enabled===true?"Inherited":"No",...exchange(row),row.health||row.verification,row.status,row.seqnr])tr.insertCell().textContent=val??"—";}
  q(".expected-count").textContent="("+enabledExpected.length+")";
  const expectedBody=q(".expected tbody");expectedBody.replaceChildren();
  for(const row of enabledExpected){const tr=expectedBody.insertRow();for(const val of [row.name||row.id,row.type,row.cid,row.ip||row.address||row.url,row.transport,row.policy,typeof row.enabled==="boolean"?(row.enabled?"Yes":"No"):undefined])tr.insertCell().textContent=val??"—";}
