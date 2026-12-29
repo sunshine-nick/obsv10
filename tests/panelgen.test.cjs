@@ -32,6 +32,31 @@ test("V9 panel renderer, Operations selection, PG save/open and FRB reuse",async
  await pv.locator(".dc-rtdb-series-check").check();
  await pv.locator(".dc-rtdb-value").click();
  assert.equal(await page.locator(".dc-number-card").count(),1);
+ // Adding panels must not push the chart upwards or move the first panel.
+ const layout=()=>page.evaluate(()=>{
+  const rect=s=>document.querySelector(s).getBoundingClientRect();
+  const chart=rect(".dc-chart"),numbers=rect(".dc-numbers"),first=rect(".dc-number-card");
+  return {chart:chart.height,numbers:numbers.height,top:numbers.top,first:first.top,
+          rows:[...document.querySelectorAll(".dc-number-card")].map(e=>e.getBoundingClientRect().top)};
+ });
+ const initial=await layout();
+ assert(Math.abs(initial.numbers/(initial.chart+initial.numbers)-0.4)<0.02);
+ assert(Math.abs(initial.first-initial.top)<1);
+ await page.evaluate(()=>{
+  OBS_NUMBER_PANELS.toggle("pid0","sp");
+  OBS_NUMBER_PANELS.toggle("pid0","op");
+  OBS_NUMBER_PANELS.toggle("energy","value");
+ });
+ const expanded=await layout();
+ assert.equal(expanded.chart,initial.chart);
+ assert.equal(expanded.top,initial.top);
+ assert.equal(expanded.first,initial.first);
+ assert(expanded.rows.some(y=>y>expanded.top));
+ await page.evaluate(()=>{
+  OBS_NUMBER_PANELS.toggle("pid0","sp");
+  OBS_NUMBER_PANELS.toggle("pid0","op");
+  OBS_NUMBER_PANELS.toggle("energy","value");
+ });
  assert.equal(await pv.locator(".dc-rtdb-series-check").isChecked(),true);
  assert.equal(await pv.locator(".dc-rtdb-value").getAttribute("aria-pressed"),"true");
  assert.match(await page.locator(".dc-number-card").innerText(),/20\.50.*deg C/s);

@@ -12,8 +12,8 @@ devcon.innerHTML = `
     .dc-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr); gap:10px; min-height:0; }
     .dc-center {display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:10px;min-height:0;min-width:0;} .dc-grid.console-closed .dc-center {grid-template-rows:minmax(0,1fr);}
     .dc-grid.console-closed .dc-console { display:none; }
-    .dc-grid.console-closed .dc-center.has-numbers {grid-template-rows:minmax(0,1fr) minmax(90px,auto)}
-    .dc-numbers{max-height:30vh;overflow:auto;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start}
+    .dc-grid.console-closed .dc-center.has-numbers {grid-template-rows:minmax(0,3fr) minmax(0,2fr)}
+    .dc-numbers{min-height:0;min-width:0;overflow:auto;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start;align-items:flex-start}
     .dc-numbers[hidden]{display:none}
     .dc-number-card{position:relative;width:200px;height:90px;flex:none}
     .dc-number-card .ndd-box{width:100%;height:100%}
@@ -37,6 +37,7 @@ devcon.innerHTML = `
     @media(max-width:1100px) {
       .dc-grid, .dc-grid.console-closed { display:flex; flex-direction:column; overflow:auto; }
       .dc-panel { min-height:220px; }
+      .dc-center.has-numbers { flex:none; height:max(520px,85vh); }
       .dc-grid.console-closed .dc-console { display:none; }
     }
   </style>
