@@ -11,6 +11,8 @@ function render(){
  if(primary){const tr=primaryBody.insertRow();for(const val of [primary.name,primary.type,primary.cid,primary.ip,primary.access_port,primary.health,primary.status,primary.seqnr])tr.insertCell().textContent=val??"—";}
  const rows=CORE_CONNECTION.rows().filter(r=>r.cid!==primary?.cid||r.relationship);q(".count").textContent="("+rows.length+")";
  const expected=CORE_CONNECTION.expected().filter(r=>!primary||r.cid!==primary.cid);
+ // Keep the full configuration for Live List exchange status; display only enabled expectations.
+ const enabledExpected=expected.filter(r=>r.enabled===true);
  const body=q(".live tbody");body.replaceChildren();
  function exchange(row){
   if(row.relationship==="inherited")return [undefined,undefined];
@@ -19,9 +21,9 @@ function render(){
   return [entry.enabled===true&&(entry.ingress===undefined||entry.ingress.enabled===true)?"On":"Off",entry.enabled===true&&entry.egress?.enabled===true?"On":"Off"];
  }
  for(const row of rows){const tr=body.insertRow();for(const val of [row.name||row.id,row.type,row.cid,row.ip||row.address,row.access_ip,row.access_port,row.transport,row.relationship,row.via,row.admission,typeof row.expected==='boolean'?(row.expected?'Yes':'No'):undefined,...exchange(row),row.health||row.verification,row.status,row.seqnr])tr.insertCell().textContent=val??"—";}
- q(".expected-count").textContent="("+expected.length+")";
+ q(".expected-count").textContent="("+enabledExpected.length+")";
  const expectedBody=q(".expected tbody");expectedBody.replaceChildren();
- for(const row of expected){const tr=expectedBody.insertRow();for(const val of [row.name||row.id,row.type,row.cid,row.ip||row.address||row.url,row.transport,row.policy,typeof row.enabled==="boolean"?(row.enabled?"Yes":"No"):undefined])tr.insertCell().textContent=val??"—";}
+ for(const row of enabledExpected){const tr=expectedBody.insertRow();for(const val of [row.name||row.id,row.type,row.cid,row.ip||row.address||row.url,row.transport,row.policy,typeof row.enabled==="boolean"?(row.enabled?"Yes":"No"):undefined])tr.insertCell().textContent=val??"—";}
 }
 q(".connect").onclick=()=>{try{CORE_CONNECTION.connect(url.value);try{localStorage.setItem("obsv10.primary",url.value);}catch(_){}}catch(e){q(".state").textContent=e.message;}};
 q(".disconnect").onclick=()=>CORE_CONNECTION.disconnect();
