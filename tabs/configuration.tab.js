@@ -146,7 +146,7 @@ function reference(){
  return referenceJob;
 }
 const mandatory=new Set(["startup","REG","platform","scheduler"]);
-const ID="/CORE/LL/expected";
+const ID="/CORE/LL/expected",ENERGY_COST_CONFIG="/CORE/Config/energycost";
 function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 function field(host,obj,key,label=key,readonly=false,changed=null){
  const wrap=el("label",undefined,"field"),name=el("span",label),value=obj[key];
@@ -156,7 +156,7 @@ function field(host,obj,key,label=key,readonly=false,changed=null){
  else{input.type=typeof value==="number"?"number":"text";input.value=value??"";if(typeof value==="number")input.step="any";if(value===null)input.placeholder="auto";input.onchange=()=>{if(typeof value==="number"){if(input.value!==""&&Number.isFinite(input.valueAsNumber))obj[key]=input.valueAsNumber;else input.value=obj[key];}else obj[key]=input.value===""&&value===null?null:input.value;};}
  input.disabled=readonly;wrap.append(name,input);host.append(wrap);return wrap;
 }
-const featureLabel=key=>key==="identity"?"ID":key==="sensors"&&activeNode?.platform==="dryad"?"Devices":key==="pid"?"PID":key==="relay"?"Relay":key==="live_list"?"Expected List":key==="metric_egress"?"Metric Egress":key;
+const featureLabel=key=>key==="identity"?"ID":key==="sensors"&&activeNode?.platform==="dryad"?"Devices":key==="energycost"?"Energy Cost":key==="pid"?"PID":key==="relay"?"Relay":key==="live_list"?"Expected List":key==="metric_egress"?"Metric Egress":key;
 function featureList(){
  featurePane.replaceChildren();
  if(!draft)return;
@@ -260,6 +260,7 @@ function editor(){
   for(const k of Object.keys(draft.identity||{}))field(host,draft.identity,k,k,true);
   host.append(el("p","Identity reference; changes are not applied.","note"));return;
  }
+ if(chosen==="energycost"&&activeNode.platform==="hermes"){energyCostEditor(host,header);positionEditor();return;}
  if(draft.startup){startupEditor(host,header);positionEditor();return;}
  const enable=el("label"),input=el("input");input.type="checkbox";input.checked=draft.features[chosen];input.disabled=chosen==="live_list"||chosen==="ingress"||mandatory.has(chosen)||activeNode.platform!=="hermes";
  enable.append(el("span",mandatory.has(chosen)?"Mandatory":"Enabled"),input);input.onchange=()=>{draft.features[chosen]=input.checked;selectedItem=null;featureList();editor();};header.append(enable);
@@ -284,6 +285,35 @@ function editor(){
  if(chosen!=="live_list")host.append(el("p","Draft only — not saved or applied.","note"));
  if(nested&&selectedItem){const detail=el("div",undefined,"itemdetail");itemEditor(detail);if(detail.childElementCount){out.classList.add("has-detail");out.append(detail);alignDetail();}}
  positionEditor();
+}
+// Hermes energy-cost startup setting, separate from the reference-only drafts.
+function energyCostEditor(host,header){
+ const cfg=draft.config.energycost;
+ if(!cfg){host.append(el("p","Energy Cost configuration unavailable on this server.","note"));return;}
+ const enable=el("label"),check=el("input");check.type="checkbox";check.checked=draft.features.energycost;
+ check.onchange=()=>{draft.features.energycost=check.checked;featureList();editor();};
+ enable.append(el("span","Enabled"),check);header.append(enable);
+ const save=el("button","Save","startup-save");save.type="button";header.append(save);
+ const status=el("p","Permanent settings take effect after restart.","note");host.append(status);
+ if(check.checked){
+   for(const [key,label] of [["period_ms","Scan (ms)"],["usage_mid","Energy BV"],["price_mid","Price BV"],["power_mid","Power BV"]])field(host,cfg,key,label);
+ }
+ const node=activeNode,model=draft;
+ save.onclick=async()=>{
+   save.disabled=true;status.textContent="Saving…";
+   const url=node.remote?node.url:OBS_WS.state().url,t=CORE_CONNECTION.servers().find(t=>canonical(t.url)===canonical(url));
+   if(!t){status.textContent="Server connection unavailable.";save.disabled=false;return;}
+   const doc={_id:ENERGY_COST_CONFIG,enabled:model.features.energycost,period_ms:cfg.period_ms,usage_mid:cfg.usage_mid,price_mid:cfg.price_mid,power_mid:cfg.power_mid};
+   if(!Number.isInteger(doc.period_ms)||doc.period_ms<1000||doc.period_ms>60000||[doc.usage_mid,doc.price_mid,doc.power_mid].some(v=>typeof v!=="string"||!v.trim()||v.includes("/")||v==="energycost0"||v in Object.prototype)){status.textContent="Invalid scan period or BV name.";save.disabled=false;return;}
+   const client=CORE_FFDB.open(t.url,t.mode,OBS_WS);
+   try{
+     await client.put(ENERGY_COST_CONFIG,doc);
+     const stored=await client.get(ENERGY_COST_CONFIG);
+     if(!stored||Object.keys(doc).some(k=>stored[k]!==doc[k]))throw Error("Save not confirmed by "+node.name);
+     status.textContent="Saved — restart "+node.name+" to apply.";
+   }catch(e){status.textContent=e.message||String(e);}
+   finally{save.disabled=false;}
+ };
 }
 // Generic permanent startup document editor; nested keys use flat path labels.
 // Arrays and hardware-only pins are read-only.
@@ -416,7 +446,10 @@ async function load(key){
     draft=r.remote?null:raw;
     const t=CORE_CONNECTION.servers().find(t=>canonical(t.url)===canonical(r.remote?r.url:OBS_WS.state().url));
     if(t)try{
-     const c=CORE_FFDB.open(t.url,t.mode,OBS_WS);if(r.remote){const [identity,startup]=await Promise.all([c.get("/CORE/ID"),c.get("/CORE/Config/startup")]);if(request!==generation)return;if(!startup?.features||!startup?.config)throw Error("Invalid CORE startup document");draft={identity,features:startup.features,config:startup.config};}const data=await c.get(ID);
+     const c=CORE_FFDB.open(t.url,t.mode,OBS_WS);if(r.remote){const [identity,startup]=await Promise.all([c.get("/CORE/ID"),c.get("/CORE/Config/startup")]);if(request!==generation)return;if(!startup?.features||!startup?.config)throw Error("Invalid CORE startup document");draft={identity,features:startup.features,config:startup.config};}if(r.platform==="hermes"){
+       try{const setting=await c.get(ENERGY_COST_CONFIG);if(request!==generation)return;if(setting&&typeof setting.enabled==="boolean"){draft.features.energycost=setting.enabled;draft.config.energycost={...raw.config.energycost,...setting};}else{delete draft.features.energycost;delete draft.config.energycost;}}
+       catch(e){if(request!==generation)return;delete draft.features.energycost;delete draft.config.energycost;}
+     }const data=await c.get(ID);
      if(request!==generation)return;
      if(!Array.isArray(data.devices)||data.servers!==undefined&&!Array.isArray(data.servers))throw Error("Invalid Expected List");
      expectedDraft={...data,servers:(data.servers||[]).map(e=>({...e,direction:e.direction||"outbound"})),devices:data.devices.map(d=>({...d,name:d.name||d.id||d.cid}))};
@@ -498,5 +531,3 @@ OBS_WS.subscribe(e=>{
 });
 CORE_CONNECTION.subscribe(refresh);refresh();
 })();
-
-
