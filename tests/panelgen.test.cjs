@@ -4,7 +4,7 @@ const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const path=require("node:path");
 let chromium;try{({chromium}=require("playwright"));}catch(_){}
-test("V9 panel renderer, Operations selection, PG save/open and FRB reuse",async(t)=>{
+test("V9 panel renderer, Operations selection, PG save/open and scene-owned FRB defaults",async(t)=>{
  if(!chromium){t.skip("Optional Playwright browser harness unavailable");return;}
  const fs=require("node:fs");
  const executablePath=process.env.CHROMIUM_PATH||chromium.executablePath();
@@ -23,10 +23,11 @@ test("V9 panel renderer, Operations selection, PG save/open and FRB reuse",async
   window.OBS_RTDB_CONTEXT={unitFor:(_m,u)=>u||""};
   window.CORE_CONNECTION={primary:()=>({cid:"test",url:"ws://test"}),subscribe:()=>{}};
   window.docs={};NX.chartV10={AL:OBS_LIVE_RTDB.AL,keys:m=>NX.NDD.keys(m),db:{list:async prefix=>Object.keys(docs).filter(k=>k.startsWith(prefix)),get:async id=>{if(!docs[id])throw Error("Document not found: "+id);return structuredClone(docs[id]);},put:async(id,d)=>{docs[id]=structuredClone(d);}}};
-  window.require=async()=>{};window.Plotly={Plots:{resize(){}}};window.NX.ChartGen3={};
+  window.require=async()=>{};window.Plotly={Plots:{resize(){}}};window.NX.ChartGen3={composeDescriptor:d=>({...d,v:4}),create:({div,desc})=>{div.textContent=desc.series.map(s=>s.mid+"."+s.key).join(",");return {alive:true,destroy(){div.replaceChildren();}};}};
+  Object.assign(NX.chartV10,{timebase:()=>"history",chartMode:()=>"history",axisDefaults:()=>({unit:"deg C",group:"temperature",autoRange:true}),isBoolean:(m,k)=>typeof NX.NDD.reading(m,k)==="boolean"});
  });
  async function load(p){await page.addScriptTag({path:path.resolve(__dirname,"..",p)});}
- for(const file of ["tabs/operations.tab.js","tabs/panelgen/ndd.engine.js","tabs/devcon/number.panel.js","ui/rtdb.tree.js","tabs/devcon/rtdb.tree.panel.js","tabs/panelgen/panelgen.tab.js","tabs/frb/frb.v10.js"])await load(file);
+ for(const file of ["tabs/operations.tab.js","tabs/panelgen/ndd.engine.js","tabs/devcon/number.panel.js","ui/rtdb.tree.js","tabs/devcon/rtdb.tree.panel.js","tabs/panelgen/panelgen.tab.js","tabs/chartgen3/default-chart.js","tabs/frb/frb.v10.js"])await load(file);
  const branch=page.locator("#operations summary").filter({hasText:"pid0"});await branch.click();
  const pv=page.locator("#operations .dc-rtdb-leaf").filter({hasText:"pv:"});
  await pv.locator(".dc-rtdb-series-check").check();
@@ -62,6 +63,8 @@ test("V9 panel renderer, Operations selection, PG save/open and FRB reuse",async
  assert.match(await page.locator(".dc-number-card").innerText(),/20\.50.*deg C/s);
  await page.evaluate(()=>{OBS_LIVE_RTDB.AL.pid0.value.pv=21.25;IRIS_EE.emit("obs.live.metric",{mid:"pid0"});});
  assert.match(await page.locator(".dc-number-card").innerText(),/21\.25/);
+ assert.equal(await page.locator(".dc-number-card .ndd-controls").isVisible(),false);
+ await page.locator(".dc-number-card .dc-edit-toggle").check();
  await page.locator(".dc-number-card .ndd-controls input").fill("23");
  await page.locator(".dc-number-card").getByRole("button",{name:"Override",exact:true}).click();
  assert.match(await page.locator(".dc-number-card [data-ndd-reading]").innerText(),/21\.25/);
@@ -79,6 +82,8 @@ test("V9 panel renderer, Operations selection, PG save/open and FRB reuse",async
  assert.equal(await pv.locator(".dc-rtdb-series-check").isChecked(),true);
  const sp=page.locator("#operations .dc-rtdb-leaf").filter({hasText:"sp:"});
  await sp.locator(".dc-rtdb-value").click();
+ assert.equal(await page.locator(".dc-number-card .ndd-reading-input").isVisible(),false);
+ await page.locator(".dc-number-card .dc-edit-toggle").check();
  assert(await page.locator(".dc-number-card .ndd-reading-input").isVisible());
  assert.equal(await page.locator(".dc-number-card .ndd-controls input").count(),0);
  await page.locator(".dc-number-card>button").click();
@@ -99,14 +104,54 @@ test("V9 panel renderer, Operations selection, PG save/open and FRB reuse",async
  assert.match(await pg.locator("[data-preview]").innerText(),/false/);
  await pg.getByText("New",{exact:true}).click();await pg.locator("[data-list]").selectOption("/frb/ndd/thermostat");await pg.getByText("Open",{exact:true}).click();
  await pg.locator("fieldset").nth(1).waitFor();
+ const frb=page.locator("#frb");
  await page.evaluate(()=>document.querySelector("#frb").onactivate());
- await page.waitForFunction(()=>document.querySelector("#frb [data-panels]").options.length===2);
- await page.locator("#frb [data-panels]").selectOption("/frb/ndd/thermostat");
- await page.locator("#frb [data-act=panel]").click();
- await page.locator("#frb .ndd-box").waitFor();
- assert.match(await page.locator("#frb .ndd-box").innerText(),/21\.250/);
+ await page.waitForFunction(()=>document.querySelector("#frb [data-scenes]").options.length===1);
+ assert.equal(await frb.locator("[data-named],[data-panels],[data-act=open]").count(),0);
+ await frb.locator("[data-act=panel]").click();
+ await frb.locator(".fv10-editor summary").filter({hasText:"pid0"}).click();
+ await frb.getByRole("checkbox",{name:"Display pid0.pv",exact:true}).check();
+ assert.match(await frb.locator(".ndd-box").innerText(),/21\.25/);
+ assert.equal(await frb.locator(".ndd-controls").isVisible(),false);
+ await frb.locator(".fv10-panel-toggle").check();
+ assert(await frb.getByRole("button",{name:"Override",exact:true}).isDisabled());
+ await frb.locator("[data-act=mode]").click();
+ assert.equal(await frb.getByRole("button",{name:"Override",exact:true}).isDisabled(),false);
+ await frb.locator(".fv10-panel-toggle").uncheck();
+ await frb.locator("[data-act=mode]").click();
+ await frb.locator(".fv10-object [data-edit]").click();
+ await frb.locator(".fv10-editor summary").filter({hasText:"pid0"}).click();
+ await frb.getByRole("checkbox",{name:"Display pid0.op",exact:true}).check();
+ assert.equal(await frb.getByRole("checkbox",{name:"Display pid0.pv",exact:true}).isChecked(),false);
+ assert.match(await frb.locator(".ndd-box").innerText(),/false/);
  await page.evaluate(()=>{OBS_LIVE_RTDB.AL.pid0.value.op=true;IRIS_EE.emit("obs.live.metric",{mid:"pid0"});});
- assert.match(await page.locator("#frb .ndd-box").innerText(),/true/);
+ assert.match(await frb.locator(".ndd-box").innerText(),/true/);
+ await frb.locator("[data-act=add]").click();
+ await frb.locator(".fv10-editor summary").filter({hasText:"pid0"}).click();
+ await frb.getByRole("checkbox",{name:"Plot pid0.pv",exact:true}).check();
+ assert.match(await frb.locator(".fv10-object").nth(1).innerText(),/pid0\.pv/);
+ await frb.locator("[data-name]").fill("quick-test");
+ await frb.locator("[data-act=save]").click();
+ await page.waitForFunction(()=>!!docs["/frb/boards/quick-test"]);
+ const saved=await page.evaluate(()=>docs["/frb/boards/quick-test"]);
+ assert.equal(saved.items[0].kind,"default-panel");
+ assert.equal(saved.items[0].descriptor.items[0].key,"op");
+ assert.equal(saved.items[0].ref,undefined);
+ assert.equal(saved.items[1].kind,"default-chart");
+ assert.deepEqual(saved.items[1].bindings,[{mid:"pid0",key:"pv"}]);
+ await frb.locator("[data-act=new]").click();
+ assert.equal(await frb.locator(".fv10-object").count(),0);
+ await frb.locator("[data-scenes]").selectOption("/frb/boards/quick-test");
+ await frb.locator(".fv10-object").nth(1).waitFor();
+ assert.equal(await frb.locator("[data-name]").inputValue(),"quick-test");
+ assert.match(await frb.locator(".ndd-box").innerText(),/true/);
+ assert.match(await frb.locator(".fv10-object").nth(1).innerText(),/pid0\.pv/);
+ // Old scenes can still be recalled, without exposing their named objects as primitives.
+ await page.evaluate(()=>{docs["/frb/boards/legacy"]={v:1,kind:"frb-board",name:"legacy",items:[{id:"old",kind:"panel",ref:"/frb/ndd/thermostat",x:20,y:20,w:400,h:270}]};document.querySelector("#frb").onactivate();});
+ await frb.locator('[data-scenes] option[value="/frb/boards/legacy"]').waitFor({state:"attached"});
+ await frb.locator("[data-scenes]").selectOption("/frb/boards/legacy");
+ await page.waitForFunction(()=>document.querySelector("#frb [data-name]").value==="legacy"&&document.querySelector("#frb .ndd-box"));
+ assert.match(await frb.locator(".ndd-box").innerText(),/21\.250/);
  const op=page.locator("#operations .dc-rtdb-leaf").filter({hasText:"op:"});
  await op.locator(".dc-rtdb-value").click();
  await page.evaluate(()=>{delete OBS_LIVE_RTDB.AL.pid0;IRIS_EE.emit("obs.live.reset");});
@@ -115,3 +160,4 @@ test("V9 panel renderer, Operations selection, PG save/open and FRB reuse",async
  assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
+
