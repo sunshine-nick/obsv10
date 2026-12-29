@@ -161,7 +161,13 @@ function receivePacket(e){
   let m;try{m=JSON.parse(e.data);}catch(_){return;}
   if(m.event==="rtdb.snapshot.begin"){clearSource(p,true);p.context.clear();p.complete=false;p.receiving=true;p.status.textContent="Receiving current values…";}
   else if(m.event==="rtdb.snapshot.end"){p.complete=true;p.receiving=false;chartDirty=true;p.status.textContent=p.sparse.checked?"Live · sparse values":"Live · current values";p.dirty=true;}
-  else if(m.event==="rtdb.error")p.status.textContent=m.error||"RTDB unavailable";
+  else if(m.event==="rtdb.error"){
+   p.status.textContent=m.error||"RTDB unavailable";
+   if(p.target.mode==="dryad"){
+    state(p,"disconnected");const old=p.socket;p.socket=null;
+    old.onopen=old.onmessage=old.onerror=old.onclose=null;old.close();
+   }
+  }
   else if(m.event==="metric"){if(p.sparse.checked&&!p.receiving&&!p.complete){p.status.textContent="Sparse filter unconfirmed";return;}p.context.receive({kind:"message",message:m});if(!p.complete)p.status.textContent="Live · snapshot unconfirmed";}
  }else if(e.kind==="close"||e.kind==="error"){
   state(p,"disconnected");const old=p.socket;p.socket=null;old.onopen=old.onmessage=old.onerror=old.onclose=null;old.close();

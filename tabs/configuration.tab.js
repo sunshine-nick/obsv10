@@ -162,7 +162,7 @@ function field(host,obj,key,label=key,readonly=false,changed=null){
  else{input.type=typeof value==="number"?"number":"text";input.value=value??"";if(typeof value==="number")input.step="any";if(value===null)input.placeholder="auto";input.onchange=()=>{if(typeof value==="number"){if(input.value!==""&&Number.isFinite(input.valueAsNumber))obj[key]=input.valueAsNumber;else input.value=obj[key];}else obj[key]=input.value===""&&value===null?null:input.value;};}
  input.disabled=readonly;wrap.append(name,input);host.append(wrap);return wrap;
 }
-const featureLabel=key=>key==="identity"?"ID":key==="sensors"&&activeNode?.platform==="dryad"?"Devices":key==="chart_defaults"?"Chart Defaults":key==="energycost"?"Energy Cost":key==="pid"?"PID":key==="relay"?"Relay":key==="live_list"?"Expected List":key==="metric_egress"?"Metric Egress":key;
+const featureLabel=key=>key==="identity"?"ID":key==="sensors"&&activeNode?.platform==="dryad"?"Devices":key==="chart_defaults"?"Chart Defaults":key==="energycost"?"Energy Cost":key==="pid"?"PID":key==="relay"?"Relay":key==="rtdb_observer"?"RTDB Observer":key==="live_list"?"Expected List":key==="metric_egress"?"Metric Egress":key;
 function featureList(){
  featurePane.replaceChildren();
  if(!draft)return;
@@ -447,8 +447,8 @@ function devicesEditor(host,cfg,drivers){
 }
 function startupEditor(host,header){
  const cfg=draft.config[chosen],enabled=draft.features[chosen];
- if(enabled!==undefined){const label=el("label"),check=el("input");check.type="checkbox";check.checked=enabled;check.disabled=activeNode.platform!=="dryad"||!deviceFeatures.includes(chosen);check.onchange=()=>{draft.features[chosen]=check.checked;featureList();};label.append(el("span","Enabled"),check);header.append(label);}
- if(cfg&&chosen!=="i2c"){
+ if(enabled!==undefined){const label=el("label"),check=el("input");check.type="checkbox";check.checked=enabled;check.disabled=activeNode.platform!=="dryad"||!(deviceFeatures.includes(chosen)||chosen==="rtdb_observer");check.onchange=()=>{draft.features[chosen]=check.checked;featureList();};label.append(el("span","Enabled"),check);header.append(label);}
+ if((cfg&&chosen!=="i2c")||(activeNode.platform==="dryad"&&chosen==="rtdb_observer")){
   // Keep the permanent save action above the scrollable parameter list.
   const save=el("button","Save","startup-save");save.type="button";header.append(save);
   const status=el("p","Permanent settings take effect after restart.","note");host.append(status);
@@ -467,7 +467,7 @@ function startupEditor(host,header){
    finally{client.close();save.disabled=false;}
   };
  }
- if(activeNode.platform==="dryad"&&deviceFeatures.includes(chosen)){
+ if(activeNode.platform==="dryad"&&(deviceFeatures.includes(chosen)||chosen==="rtdb_observer")){
   return; // Activation only; all device parameters live in Devices.
  }
  const drivers=(draft.drivers||[]).filter(d=>draft.features[d.feature||"sensors"]!==false);

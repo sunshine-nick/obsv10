@@ -12,7 +12,7 @@ const nodes=new Map(),q=s=>{if(!nodes.has(s))nodes.set(s,new Element(s));return 
 let action,rows,refresh;const calls=[];
 const dryad={key:"expected:d0",name:"d0",type:"DRYAD",online:true,parentKey:"primary",target:{url:"ws://d0:8081/ws",mode:"dryad"}};
 const root={key:"primary",name:"Hermes",type:"HERMES",online:true,primary:true,target:{url:"ws://hermes:8081/",mode:"hermes"}};
-const startup={_id:"/CORE/Config/startup",features:{sensors:true,relay:true,pid:true},config:{relay:{gpio:3},pid:{gpio:4,kp:10,period_ms:5000,heat:true},sensors:{period_ms:10000,hourly:{climate:false,flow:false}}}};
+const startup={_id:"/CORE/Config/startup",features:{sensors:true,relay:true,pid:true,rtdb_observer:false},config:{relay:{gpio:3},pid:{gpio:4,kp:10,period_ms:5000,heat:true},sensors:{period_ms:10000,hourly:{climate:false,flow:false}}}};
 startup.config.sensors.aht20=56;startup.config.sensors.owt_roms=["2800000000000001"];
 const descriptors={
  aht20:{chip:"AHT20",description:"Temperature / humidity",bv:"climate0",status:"detected",address:56,properties:["temp0","humi0"],settings:[{key:"aht20",label:"Address",format:"hex",default:56}],hourly:{key:"climate",fields:[["temp0","temp0_avg","temp0_min","temp0_max"]]}},
@@ -78,6 +78,9 @@ function all(node){return [node,...node.children.flatMap(all)];}
  // Re-enable a feature whose descriptor was absent at boot.
  withoutPID=true;dryad.online=false;refresh();dryad.online=true;refresh();action.handler(row);await tick();select("PID");const again=toggle();assert.equal(again.checked,false);again.checked=true;again.onchange();await clickSave();select("Devices");
  assert(all(out).some(n=>n.textContent==="Driver descriptor unavailable until startup."));assert(all(out).some(n=>n.textContent==="valve0"));assert.equal(stored.features.pid,true);assert.equal(stored.config.pid.kp,2.5);assert.equal(stored.config.pid.heat,false);
+ select("RTDB Observer");assert.equal(toggle().disabled,false);assert.equal(toggle().checked,false);
+ const observer=toggle();observer.checked=true;observer.onchange();await clickSave();assert.equal(stored.features.rtdb_observer,true);
+ observer.checked=false;observer.onchange();await clickSave();assert.equal(stored.features.rtdb_observer,false);
  console.log("PASS: Dryad CONFIG selection, lazy document access, nested hourly settings, persistent save and WS2 release");
 })().catch(e=>{console.error(e);process.exitCode=1;});
 
