@@ -29,7 +29,10 @@
       .dc-rtdb-value { color:var(--text); font-variant-numeric:tabular-nums; text-align:right; }
       .dc-rtdb-value[data-panel]{cursor:pointer;border-radius:3px}
       .dc-rtdb-value[data-panel]:hover,.dc-rtdb-value[data-panel]:focus-visible{color:#ffae72;outline:1px solid var(--acc)}
-      .dc-rtdb-value[data-panel="open"]{background:var(--acc);color:white}
+      .dc-rtdb-value[data-panel="open"]{outline:1px solid var(--acc)}
+      .dc-rtdb-value[data-type="a"]{color:#ff9b43}
+      .dc-rtdb-value[data-type="b"]{color:#81d490}
+      .dc-rtdb-value[data-type="x"],.dc-rtdb-value[data-type="e"]{color:#ff7777}
       .dc-rtdb-unit { color:var(--text); }
       .dc-rtdb-empty { color:var(--text); }
       .dc-rtdb-check-slot { display:flex; align-items:center; width:13px; }
@@ -55,6 +58,7 @@
       check.onchange=()=>{onSelect(mid,key,check.checked);refreshSelection(mid);};
       node.slot.append(check);node.chartCheck=check;
     }
+    node.text.dataset.type=AL[mid]?.types?.[key]||"d";
     node.chartCheck.checked=checked;
     node.chartCheck.disabled=!enabled&&!checked;
     if(onValue){

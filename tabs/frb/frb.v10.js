@@ -35,7 +35,7 @@
    if(!desc)return;
    if(item.kind==="panel"){
     const element=document.createElement("div");element.style.cssText="width:100%;height:100%";m.plot.append(element);
-    m.inst=NX.NDD.create({element,descriptor:desc});return;
+    m.inst=NX.NDD.create({element,descriptor:desc,onEdit:OBS_IO.request,enabled:()=>!design});return;
    }
    desc=JSON.parse(JSON.stringify(desc));delete desc.layout.width;delete desc.layout.height;desc.layout.autosize=true;
    // FRB plot geometry belongs to the scene object.
@@ -104,7 +104,7 @@
    for(const id of await db.list(prefix))select.add(new Option(id.slice(prefix.length),id));select.value=old;
   }
  }
- function mode(){design=!design;q(".fv10").classList.toggle("fv10-run",!design);q('[data-act="mode"]').textContent=design?"Run":"Design";closeEditor();for(const act of ["add","named","panel","new","save"])q('[data-act="'+act+'"]').disabled=!design;}
+ function mode(){design=!design;q(".fv10").classList.toggle("fv10-run",!design);q('[data-act="mode"]').textContent=design?"Run":"Design";closeEditor();for(const item of scene.items)if(item.kind==="panel")mounted.get(item.id)?.inst?.refresh();for(const act of ["add","named","panel","new","save"])q('[data-act="'+act+'"]').disabled=!design;}
  root.addEventListener("click",async e=>{
   const act=e.target.dataset.act;if(!act||!ready)return;
   try{

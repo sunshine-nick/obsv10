@@ -14,7 +14,7 @@ function toggle(mid,key){
  const card=document.createElement("div"),element=document.createElement("div"),button=document.createElement("button");
  card.className="dc-number-card";button.type="button";button.textContent="×";button.title="Close "+PG.label(mid,key);button.setAttribute("aria-label",button.title);
  card.append(element,button);host.append(card);layout();host.hidden=false;
- const inst=PG.create({element,descriptor:PG.defaultPanel(mid,key)});
+ const inst=PG.create({element,descriptor:PG.defaultPanel(mid,key),onEdit:OBS_IO.request});
  items.set(id(mid,key),{mid,key,inst,card});layout();button.onclick=()=>close(mid,key);IRIS_EE.emit("obs.panel.selection",{mid,key});
 }
 globalThis.OBS_NUMBER_PANELS=Object.freeze({toggle,has:(mid,key)=>items.has(id(mid,key))});

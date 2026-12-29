@@ -1,0 +1,20 @@
+const assert=require("node:assert/strict"),vm=require("node:vm"),fs=require("node:fs"),path=require("node:path");
+const {test}=require("node:test");
+const read=p=>fs.readFileSync(path.join(__dirname,"..",p),"utf8");
+test("OBS sends intent; only matching post-RTDB ACK completes it",async()=>{
+ const AL={pid0:{mid:"pid0",cid:"device",native_bv:true,dv_local:true,value:{sp:22,pv:19},types:{sp:"s",pv:"o"}}},handlers=new Map(),sent=[];
+ const EE={on(n,f){if(!handlers.has(n))handlers.set(n,new Set());handlers.get(n).add(f);},off(n,f){handlers.get(n)?.delete(f);},emit(n,v){for(const f of [...handlers.get(n)||[]])f(v);}};
+ const ctx=vm.createContext({OBS_LIVE_RTDB:{AL},IRIS_EE:EE,OBS_WS:{state:()=>({state:"connected"}),send:s=>{sent.push(JSON.parse(s));return true;}},setTimeout,clearTimeout,console});
+ vm.runInContext(read("../corev10/CORE/units.js")+"\n"+read("core/io.browser.js"),ctx);
+ let complete=false;const p=ctx.OBS_IO.request({mid:"pid0",key:"sp",action:"set",value:22.5}).then(()=>complete=true);
+ assert.equal(AL.pid0.value.sp,22);assert.equal(sent[0].cid,"device");assert.equal(sent[0].event,"io.request");
+ EE.emit("ACK.pid0",{ACK:"other",cid:"device"});await Promise.resolve();assert.equal(complete,false);
+ AL.pid0.value.sp=22.5;EE.emit("obs.live.metric",{mid:"pid0"});await Promise.resolve();assert.equal(complete,false);
+ EE.emit("ACK.pid0",{ACK:sent[0].request,cid:"device"});await p;assert.equal(complete,true);
+ const q=ctx.OBS_IO.request({mid:"pid0",key:"pv",action:"override",active:true,value:20});
+ assert.equal(AL.pid0.types.pv,"o");AL.pid0.types.pv="a";AL.pid0.value.pv=20;
+ EE.emit("ACK.pid0",{ACK:sent[1].request,cid:"device"});await q;
+ const r=ctx.OBS_IO.request({mid:"pid0",key:"pv",action:"override",active:false});
+ EE.emit("obs.live.reset");await assert.rejects(r,/Connection changed/);
+ assert.equal(handlers.get("ACK.pid0").size,0);
+});

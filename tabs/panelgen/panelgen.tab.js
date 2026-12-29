@@ -43,7 +43,7 @@ function render(){
    const box=document.createElement("fieldset");rows.append(box);
    const name=document.createElement("legend");name.textContent=PG.label(f.mid,f.key);box.append(name);
    field(box,"Role",f.role,v=>{f.role=v;arrange();},"select",{options:[["primary","Primary"],["secondary","Secondary"]]});
-   field(box,"Type",f.type||"display",v=>f.type=v,"select",{options:[["display","Display"],["editable","Editable"]]});
+   const meta=document.createElement("small");meta.dataset.pgType=String(i);meta.textContent=PG.typeName(f.mid,f.key)+" (driver)";box.append(meta);
    const precision=field(box,"Decimals",f.precision===null?"auto":String(f.precision??2),
      v=>f.precision=v==="auto"?null:Number(v),"select",
      {options:[["auto","Auto"],...Array.from({length:11},(_,n)=>[String(n),String(n)])]});
@@ -58,7 +58,7 @@ function render(){
  const layout=section("Layout"),num=(p,n,k,min,max,step=1)=>field(p,n,d[k],v=>d[k]=v,"number",{min,max,step});
  const width=num(layout,"Width","width",140,10000),height=num(layout,"Height","height",65,10000);
  field(layout,"Show units",d.showUnits,v=>d.showUnits=v,"checkbox");
- field(layout,"Primary layout",d.primaryLayout,v=>{d.primaryLayout=v;if(v==="single"&&doc.items.length===1&&doc.items[0].role==="primary")d.height=78;else if(d.height<160)d.height=240;height.value=d.height;},"select",{options:[["single","Single compact"],["multi","Multiple primary"]]});
+ field(layout,"Primary layout",d.primaryLayout,v=>{d.primaryLayout=v;if(v==="single"&&doc.items.length===1&&doc.items[0].role==="primary")d.height=PG.controlMode(doc.items[0].mid,doc.items[0].key)?130:78;else if(d.height<160)d.height=240;height.value=d.height;},"select",{options:[["single","Single compact"],["multi","Multiple primary"]]});
  const fonts=section("Number sizes");
  field(fonts,"Primary size (%)",Math.round(d.primaryScale*100),v=>d.primaryScale=v/100,"number",{min:80,max:300,step:10});
  field(fonts,"Secondary size (%)",Math.round(d.secondaryScale*100),v=>d.secondaryScale=v/100,"number",{min:70,max:250,step:10});
@@ -90,13 +90,13 @@ const tree=OBS_RTDB_TREE.create({host:q(".pg-rtdb"),context:OBS_LIVE_RTDB,
  selectionLabel:"Add reading",selected:(mid,key)=>doc.items.some(f=>f.mid===mid&&f.key===key),
  onSelect(mid,key,checked){
   const first=!doc.items.length;
-  if(checked){if(!doc.items.some(f=>f.mid===mid&&f.key===key))doc.items.push({mid,key,role:first?"primary":"secondary",precision:2,type:"display"});}
+  if(checked){if(!doc.items.some(f=>f.mid===mid&&f.key===key))doc.items.push({mid,key,role:first?"primary":"secondary",precision:2});}
   else doc.items=doc.items.filter(f=>f.mid!==mid||f.key!==key);
-  if(checked){if(first&&doc.design.primaryLayout==="single")doc.design.height=78;else if(doc.design.height<160)doc.design.height=240;}
+  if(checked){if(first&&doc.design.primaryLayout==="single"){doc.design.height=PG.controlMode(mid,key)?130:78;if(PG.controlMode(mid,key)&&doc.design.width<270)doc.design.width=270;}else if(doc.design.height<160)doc.design.height=240;}
   refreshReadings();
  }
 });
-IRIS_EE.on("obs.live.metric",metric=>tree.metric(metric));
+IRIS_EE.on("obs.live.metric",metric=>{tree.metric(metric);form.querySelectorAll("[data-pg-type]").forEach(el=>{const f=doc.items[Number(el.dataset.pgType)];if(f&&f.mid===metric.mid)el.textContent=PG.typeName(f.mid,f.key)+" (driver)";});});
 IRIS_EE.on("obs.live.groups",()=>tree.redraw());
 IRIS_EE.on("obs.live.reset",()=>tree.reset());
 root.onactivate=()=>{tree.refreshSelection();void lists().catch(e=>status(e.message));};

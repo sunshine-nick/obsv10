@@ -2,7 +2,7 @@ const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const vm=require("node:vm"),fs=require("node:fs"),path=require("node:path");
 const load=()=> {
- const handlers=new Map(),make=()=>({classList:{add(){},toggle(){},contains(){return false;}},style:{setProperty(){}},querySelectorAll(){return this.nodes||[];}});
+ const handlers=new Map(),make=()=>({classList:{add(){},toggle(){},contains(){return false;}},style:{setProperty(){}},querySelectorAll(selector){return selector==="[data-ndd-reading]"?(this.nodes||[]):[];}});
  const AL={pid0:{dv_local:true,value:{pv:20.5,op:false},units:{pv:"deg C",op:"1"}},energy:{dv_local:true,value:1.234567,unit:"EUR"},series:{dv_local:true,value:{form:"series",count:2}},remote:{dv_local:false,value:123}};
  const EE={on(n,f){if(!handlers.has(n))handlers.set(n,new Set());handlers.get(n).add(f);},off(n,f){handlers.get(n)?.delete(f);},emit(n,v){for(const f of handlers.get(n)||[])f(v);}};
  const context={window:{},OBS_LIVE_RTDB:{AL},IRIS_EE:EE,document:{createElement:make,head:{appendChild(){}}},ResizeObserver:class{observe(){}disconnect(){}}};
@@ -58,23 +58,22 @@ test("per-reading fixed decimal precision, automatic formatting, and Boolean sta
  inst.destroy();
 });
 
-test("display and editable types are independent of number precision, requests never write RTDB",()=>{
- const {PG,AL,make}=load();AL.pid0.value.sp=22;
+test("driver type, not descriptor flags, determines editability; requests do not write RTDB",()=>{
+ const {PG,AL,make}=load();AL.pid0.value.sp=22;AL.pid0.types={sp:"s",pv:"o",op:"d"};
  const d=PG.defaultPanel("pid0","pv");
- d.items.push({mid:"pid0",key:"sp",role:"secondary",precision:2,type:"editable"});
- assert.equal(d.items[0].type,"display");
- const el=make();el.nodes=[];
- const inst=PG.create({element:el,descriptor:d});
- assert.match(el.innerHTML,/data-ndd-edit="1"/);
- assert.doesNotMatch(el.innerHTML,/data-ndd-edit="0"/);
- assert.throws(()=>PG.editRequest(d.items[0],23),/not editable/);
- const request=PG.editRequest(d.items[1],22.25);
- assert.equal(request.mid,"pid0");assert.equal(request.key,"sp");assert.equal(request.value,22.25);
+ d.items.push({mid:"pid0",key:"sp",role:"secondary",precision:2,type:"display"});
+ assert.equal(PG.controlMode("pid0","pv"),"override");
+ assert.equal(PG.controlMode("pid0","sp"),"set");
+ assert.equal(PG.controlMode("pid0","op"),null);
+ assert.equal(PG.editRequest(d.items[1],22.25).value,22.25);
+ assert.equal(PG.editRequest(d.items[1],22.25).action,"set");
  assert.equal(AL.pid0.value.sp,22);
  assert.throws(()=>PG.editRequest(d.items[1],NaN),/Invalid/);
  const b={mid:"pid0",key:"op",type:"editable"};
- assert.equal(PG.editRequest(b,true).value,true);assert.throws(()=>PG.editRequest(b,1),/Invalid/);
- assert.equal(AL.pid0.value.op,false);
+ assert.throws(()=>PG.editRequest(b,true),/not editable/);
+ assert.equal(PG.editRequest(d.items[0],21).active,true);
+ AL.pid0.types.pv="a";assert.equal(PG.editRequest(d.items[0],null,false).active,false);
+ delete AL.pid0.types;assert.equal(PG.propertyType("pid0","pv"),"d");
+ assert.throws(()=>PG.editRequest(d.items[1],22),/not editable/);
  d.items[1].type="other";assert.throws(()=>PG.validate(d),/type/);
- inst.destroy();
 });

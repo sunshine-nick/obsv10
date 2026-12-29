@@ -5,6 +5,7 @@
  await require("./tabs/about.tab.js");
  await require("./tabs/operations.tab.js");
  await require("./tabs/devcon/eventlog.panel.js");
+ await require("./core/io.browser.js");
  await require("./tabs/panelgen/ndd.engine.js");
  await require("./tabs/devcon/number.panel.js");
  await require("./ui/rtdb.tree.js");

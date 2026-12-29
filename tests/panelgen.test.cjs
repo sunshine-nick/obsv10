@@ -1,5 +1,5 @@
 // Browser integration harness: exercises the production modules against a simulated
-// live RTDB and primary FFDB, never sends command or override events.
+// live RTDB and primary FFDB; intent is captured by a simulated driver.
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const path=require("node:path");
@@ -18,7 +18,8 @@ test("V9 panel renderer, Operations selection, PG save/open and FRB reuse",async
   window.NX={};window.inittab=(id)=>{const e=document.createElement("section");e.id=id;e.className="active";document.body.append(e);return e;};
   const listeners=new Map();
   window.IRIS_EE={on(k,f){if(!listeners.has(k))listeners.set(k,new Set());listeners.get(k).add(f);},off(k,f){listeners.get(k)?.delete(f);},emit(k,v){for(const f of [...(listeners.get(k)||[])])f(v);}};
-  window.OBS_LIVE_RTDB={AL:{pid0:{dv_local:true,value:{pv:20.5,sp:22,op:false},units:{pv:"deg C",sp:"deg C",op:"1"}},energy:{dv_local:true,value:1.234567,unit:"EUR"}},groups:{}};
+  window.OBS_LIVE_RTDB={AL:{pid0:{dv_local:true,value:{pv:20.5,sp:22,op:false},units:{pv:"deg C",sp:"deg C",op:"1"},types:{pv:"o",sp:"s",op:"d"}},energy:{dv_local:true,value:1.234567,unit:"EUR"}},groups:{}};
+  window.requests=[];window.OBS_IO={request:r=>{requests.push(r);return new Promise(resolve=>{window.confirmIO=()=>{const d=OBS_LIVE_RTDB.AL[r.mid];d.value[r.key]=r.value;d.types[r.key]="a";IRIS_EE.emit("obs.live.metric",{mid:r.mid});resolve(true);};});}};
   window.OBS_RTDB_CONTEXT={unitFor:(_m,u)=>u||""};
   window.CORE_CONNECTION={primary:()=>({cid:"test",url:"ws://test"}),subscribe:()=>{}};
   window.docs={};NX.chartV10={AL:OBS_LIVE_RTDB.AL,keys:m=>NX.NDD.keys(m),db:{list:async prefix=>Object.keys(docs).filter(k=>k.startsWith(prefix)),get:async id=>{if(!docs[id])throw Error("Document not found: "+id);return structuredClone(docs[id]);},put:async(id,d)=>{docs[id]=structuredClone(d);}}};
@@ -36,7 +37,14 @@ test("V9 panel renderer, Operations selection, PG save/open and FRB reuse",async
  assert.match(await page.locator(".dc-number-card").innerText(),/20\.50.*deg C/s);
  await page.evaluate(()=>{OBS_LIVE_RTDB.AL.pid0.value.pv=21.25;IRIS_EE.emit("obs.live.metric",{mid:"pid0"});});
  assert.match(await page.locator(".dc-number-card").innerText(),/21\.25/);
- await page.locator(".dc-number-card button").click();
+ await page.locator(".dc-number-card input").fill("23");
+ await page.locator(".dc-number-card").getByRole("button",{name:"Override",exact:true}).click();
+ assert.match(await page.locator(".dc-number-card [data-ndd-reading]").innerText(),/21\.25/);
+ assert.equal(await page.evaluate(()=>requests[0].value),23);
+ await page.evaluate(()=>confirmIO());
+ assert.equal(await page.locator(".dc-number-card [data-ndd-reading]").getAttribute("data-type"),"a");
+ await page.evaluate(()=>{OBS_LIVE_RTDB.AL.pid0.value.pv=21.25;OBS_LIVE_RTDB.AL.pid0.types.pv="o";IRIS_EE.emit("obs.live.metric",{mid:"pid0"});});
+ await page.locator(".dc-number-card>button").click();
  assert.equal(await page.locator(".dc-number-card").count(),0);
  assert.equal(await pv.locator(".dc-rtdb-series-check").isChecked(),true);
  const pg=page.locator("#panelgen");
@@ -47,11 +55,8 @@ test("V9 panel renderer, Operations selection, PG save/open and FRB reuse",async
  await pg.locator(".pg-rtdb").getByRole("checkbox",{name:"Add reading pid0.op",exact:true}).check();
  assert.equal(await pv.locator(".dc-rtdb-series-check").isChecked(),true);
  await pg.locator("fieldset").first().getByLabel("Decimals").selectOption("3");
- await pg.locator("fieldset").first().getByLabel("Type").selectOption("editable");
- await pg.locator("[data-preview]").getByRole("button",{name:"Edit pid0.pv"}).click();
- const popup=page.locator("dialog.ndd-edit-dialog");
- await popup.waitFor();assert.equal(await popup.getByRole("button",{name:"Apply"}).isDisabled(),true);
- assert.match(await popup.innerText(),/Preview only/);await popup.getByRole("button",{name:"Close"}).click();
+ assert.match(await pg.locator("fieldset").first().innerText(),/Override available/);
+ assert(await pg.locator("[data-preview]").getByRole("button",{name:"Override",exact:true}).isDisabled());
  await pg.getByText("Save panel",{exact:true}).click();
  await page.waitForFunction(()=>!!docs["/frb/ndd/thermostat"]);
  assert.equal(await page.evaluate(()=>docs["/frb/ndd/thermostat"].items.length),2);

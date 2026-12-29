@@ -25,18 +25,19 @@
     .ndd-cell.secondary{background:#1b2a3d;padding:var(--secondary-pad-y,6px) var(--secondary-pad-x,9px)}
     .ndd-cell .label{font-size:.7em;color:#afc3dd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .ndd-cell{position:relative}
-    .ndd-cell.ndd-editable .reading,.ndd-cell.ndd-editable .label{padding-right:2.4em}
-    .ndd-edit-button{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:1px solid #526888;
-      border-radius:4px;background:#34475f;color:#f3f7ff;padding:3px 5px;font:inherit;font-size:.68em;cursor:pointer}
-    .ndd-edit-dialog{color:var(--text,#f3f7ff);background:var(--bg2,#172335);border:1px solid var(--border,#526888);
-      border-radius:8px;padding:16px;min-width:220px;max-width:min(360px,90vw);font:inherit}
-    .ndd-edit-dialog::backdrop{background:#0007}
-    .ndd-edit-dialog label{display:flex;align-items:center;gap:8px;margin:12px 0}
-    .ndd-edit-dialog input,.ndd-edit-dialog select{width:120px;color:inherit;background:var(--bg,#223149);border:1px solid #526888;border-radius:4px;padding:5px;font:inherit}
-    .ndd-edit-dialog button{font:inherit;background:var(--acc,#34475f);color:inherit;border:1px solid #526888;border-radius:4px;padding:5px 10px;cursor:pointer}
-    .ndd-edit-dialog button:disabled{opacity:.5;cursor:default}
-    .ndd-edit-dialog .ndd-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
-    .ndd-edit-dialog small{display:block}
+    .ndd-controls{display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:.8em;margin-top:3px}
+    .ndd-controls[hidden]{display:none}
+    .ndd-controls input,.ndd-controls select,.ndd-controls button{font:inherit;color:#f3f7ff;background:#172335;border:1px solid #526888;border-radius:4px;padding:3px;min-width:0}
+    .ndd-controls input,.ndd-controls select{flex:1;width:60px}
+    .ndd-controls input::-webkit-inner-spin-button{opacity:1}
+    .ndd-controls button{cursor:pointer;white-space:nowrap}
+    .ndd-controls button:disabled,.ndd-controls input:disabled,.ndd-controls select:disabled{opacity:.55;cursor:default}
+    .ndd-controls button[data-active="true"]{border-color:#ff9b43;color:#ff9b43}
+    .ndd-command-status{flex-basis:100%;font-size:.77em;line-height:1.15;white-space:normal;overflow-wrap:anywhere}
+    .ndd-command-status:empty{display:none}
+    .ndd-cell [data-type="a"]{color:#ff9b43}
+    .ndd-cell [data-type="b"]{color:#81d490}
+    .ndd-cell [data-type="x"],.ndd-cell [data-type="e"]{color:#ff7777}
     .ndd-cell .reading{font-size:var(--primary-size,2.1em);line-height:1.1;white-space:nowrap;
       overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
     .ndd-cell.secondary .reading{font-size:var(--secondary-size,1.12em)}
@@ -81,8 +82,8 @@
     return value.toLocaleString(undefined,{minimumFractionDigits:digits,maximumFractionDigits:digits});
   }
   function defaultPanel(mid,key){
-    const d=fresh();d.title=label(mid,key);d.design.width=200;d.design.height=90;
-    d.items=[{mid,key,role:"primary",precision:2,type:"display"}];return d;
+    const d=fresh();d.title=label(mid,key);d.design.width=200;d.design.height=controlMode(mid,key)?120:90;
+    d.items=[{mid,key,role:"primary",precision:2}];return d;
   }
   function validate(doc,save=true){
     if(doc?.kind!=="numeric-display"||!Array.isArray(doc.items))throw Error("Expected a numeric display descriptor.");
@@ -97,56 +98,71 @@
     if(new Set(doc.items.map(i=>JSON.stringify([i.mid,i.key]))).size!==doc.items.length)throw Error("A field is selected more than once.");
     return doc;
   }
-  function editRequest(field,value){
-    if(field?.type!=="editable"||!field.mid||!field.key)throw Error("Reading is not editable.");
+  const TYPE_NAMES={d:"Display",s:"Settable",o:"Override available",a:"Override active",b:"In bounds",x:"Out of bounds",e:"Error"};
+  function propertyType(mid,key){const t=OBS_LIVE_RTDB.AL[mid]?.types?.[key];return Object.hasOwn(TYPE_NAMES,t)?t:"d";}
+  function controlMode(mid,key){const t=propertyType(mid,key);return t==="s"?"set":t==="o"||t==="a"?"override":null;}
+  function editRequest(field,value,active=true){
+    const action=controlMode(field?.mid,field?.key);
+    if(!action)throw Error("Reading is not editable.");
     const current=reading(field.mid,field.key);
+    if(action==="override"&&!active){
+      if(propertyType(field.mid,field.key)!=="a")throw Error("Override not active");
+      return {mid:field.mid,key:field.key,action,active:false};
+    }
     if(typeof current==="boolean"?typeof value!=="boolean":!Number.isFinite(current)||!Number.isFinite(value))throw Error("Invalid or unavailable live value.");
-    return {mid:field.mid,key:field.key,value};
+    return {mid:field.mid,key:field.key,action,value,...(action==="override"?{active:true}:{})};
   }
-  function create({element,descriptor,onEdit}) {
+  function create({element,descriptor,onEdit,enabled=()=>true}) {
     if(!element)throw Error("NDD engine needs an element");
     element.classList.add("ndd-box");
     let desc=descriptor||{title:"",items:[],design:{}};
-    let alive=true,dialog=null;
-    function closeDialog(){if(dialog){const dlg=dialog;dialog=null;dlg.close();dlg.remove();}}
-    function edit(field){
-      closeDialog();
-      const dlg=document.createElement("dialog");dialog=dlg;dlg.className="ndd-edit-dialog";
-      const head=document.createElement("strong");head.textContent="Edit "+label(field.mid,field.key);
-      const row=document.createElement("label"),caption=document.createElement("span");caption.textContent="Value";
-      const current=reading(field.mid,field.key),boolean=typeof current==="boolean";
-      const input=document.createElement(boolean?"select":"input");
-      if(boolean){input.add(new Option("false","false"));input.add(new Option("true","true"));input.value=String(current);}
-      else{input.type="number";input.step=field.precision===null?"any":String(10**-(field.precision??2));input.value=Number.isFinite(current)?String(current):"";}
-      const units=document.createElement("span");units.textContent=unit(field.mid,field.key);row.append(caption,input,units);
-      const message=document.createElement("small");message.setAttribute("role","status");
-      const actions=document.createElement("div");actions.className="ndd-actions";
-      const apply=document.createElement("button"),cancel=document.createElement("button");
-      apply.type=cancel.type="button";apply.textContent="Apply";cancel.textContent="Close";
-      const available=boolean||Number.isFinite(current);
-      apply.disabled=typeof onEdit!=="function"||!available;input.disabled=!available;
-      message.textContent=!available?"No current RTDB value.":typeof onEdit!=="function"?"Preview only — control event route not connected.":"The displayed reading changes only when the device reports its state.";
-      cancel.onclick=closeDialog;
-      apply.onclick=async()=>{
-        if(typeof onEdit!=="function"||!alive||dialog!==dlg)return;
-        if(!boolean&&(!input.value.trim()||!input.checkValidity())){message.textContent="Enter a valid number.";return;}
-        apply.disabled=true;
-        try{
-          const request=editRequest(field,boolean?input.value==="true":Number(input.value));
-          const accepted=await onEdit(request);
-          if(accepted===false)throw Error("Request rejected.");
-          if(dialog===dlg)message.textContent="Request sent; waiting for the reported device value.";
-        }catch(e){if(dialog===dlg){message.textContent=e.message;apply.disabled=false;}}
-      };
-      actions.append(apply,cancel);dlg.append(head,row,message,actions);document.body.appendChild(dlg);
-      dlg.addEventListener("close",()=>{if(dialog===dlg){dialog=null;dlg.remove();}});
-      dlg.showModal();
+    let alive=true;
+    const controls=new Map();
+    function refreshControl(host,field,index){
+      const mode=controlMode(field.mid,field.key),current=reading(field.mid,field.key),boolean=typeof current==="boolean";
+      const available=boolean||Number.isFinite(current),active=propertyType(field.mid,field.key)==="a";
+      let c=controls.get(index);
+      host.hidden=!mode;
+      if(!mode){host.replaceChildren();controls.delete(index);return;}
+      if(!c||c.mode!==mode||c.boolean!==boolean){
+        host.replaceChildren();
+        const input=document.createElement(boolean?"select":"input");
+        if(boolean){input.add(new Option("false","false"));input.add(new Option("true","true"));}
+        else{input.type="number";input.step=field.precision===null?"any":String(10**-(field.precision??2));}
+        input.setAttribute("aria-label","Requested "+label(field.mid,field.key));
+        const apply=document.createElement("button"),release=document.createElement("button"),status=document.createElement("span");
+        apply.type=release.type="button";release.textContent="Release";status.className="ndd-command-status";status.setAttribute("role","status");
+        host.append(input,apply,release,status);
+        c={mode,boolean,input,apply,release,status,busy:false,dirty:false};
+        controls.set(index,c);
+        input.oninput=()=>{c.dirty=true;c.status.textContent="";};
+        const send=async(enableOverride)=>{
+          if(c.busy||!enabled()||typeof onEdit!=="function")return;
+          if(enableOverride&&!boolean&&(!input.value.trim()||!Number.isFinite(Number(input.value)))){status.textContent="Enter a valid number";return;}
+          try{
+            const request=editRequest(field,boolean?input.value==="true":Number(input.value),enableOverride);
+            c.busy=true;status.textContent="Waiting for ACK";inst.refresh(field.mid);
+            await onEdit(request);
+            if(!alive||controls.get(index)!==c)return;
+            c.dirty=false;status.textContent="Confirmed";
+          }catch(e){if(alive&&controls.get(index)===c)status.textContent=e.message||String(e);}
+          finally{c.busy=false;if(alive&&controls.get(index)===c)inst.refresh(field.mid);}
+        };
+        apply.onclick=()=>void send(true);release.onclick=()=>void send(false);
+        input.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();void send(true);}};
+      }
+      if(!c.dirty&&!c.busy&&document.activeElement!==c.input)c.input.value=available?String(current):"";
+      const allowed=typeof onEdit==="function"&&enabled()&&!c.busy;
+      c.input.disabled=c.apply.disabled=!allowed||!available;
+      c.release.hidden=!active;c.release.disabled=!allowed;
+      c.apply.textContent=mode==="set"?"Set":active?"Set override":"Override";
+      c.apply.dataset.active=String(active);
     }
     const metric=event=>inst.refresh(event?.mid);
     const reset=()=>inst.refresh();
     const inst={
       element,
-      update(next){if(!alive)return;closeDialog();desc=next;this.render();},
+      update(next){if(!alive)return;desc=next;this.render();},
       applyDesign(design=desc.design||{}) {
         if(!alive)return;
         const rows=Number(design.secondaryRows)||1;
@@ -167,13 +183,19 @@
           const field=desc.items?.[Number(node.dataset.nddReading)];
           if(field&&(!mid||field.mid===mid)){
             node.textContent=formatted(field.mid,field.key,field.precision);
+            node.dataset.type=propertyType(field.mid,field.key);node.title=TYPE_NAMES[node.dataset.type];
             const u=node.nextElementSibling;
             if(u)u.textContent=desc.design?.showUnits===false?"":unit(field.mid,field.key);
           }
         });
+        element.querySelectorAll("[data-ndd-control]").forEach(host=>{
+          const index=Number(host.dataset.nddControl),field=desc.items?.[index];
+          if(field&&(!mid||field.mid===mid))refreshControl(host,field,index);
+        });
       },
       render() {
         if(!alive)return;
+        controls.clear();
         const items=Array.isArray(desc.items)?desc.items:[];
         const prim=items.map((item,n)=>({...item,n})).filter(item=>item.role==="primary");
         const sec=items.map((item,n)=>({...item,n})).filter(item=>item.role!=="primary");
@@ -187,19 +209,16 @@
         this.applyDesign({...desc.design,secondaryRows:rows});
         const cell=(item,secondary)=>{
           const units=desc.design?.showUnits===false?"":unit(item.mid,item.key);
-          return '<div class="ndd-cell'+(secondary?' secondary':'')+(item.type==='editable'?' ndd-editable':'')+'">'+(items.length===1&&desc.title===label(item.mid,item.key)?'':'<div class="label">'+esc(label(item.mid,item.key))+'</div>')+
+          return '<div class="ndd-cell'+(secondary?' secondary':'')+'">'+(items.length===1&&desc.title===label(item.mid,item.key)?'':'<div class="label">'+esc(label(item.mid,item.key))+'</div>')+
             '<div class="reading"><span data-ndd-reading="'+item.n+'"></span>'+
             '<span class="ndd-unit">'+esc(units)+'</span>'+'</div>'+
-            (item.type==="editable"?'<button class="ndd-edit-button" type="button" data-ndd-edit="'+item.n+'" aria-label="Edit '+esc(label(item.mid,item.key))+'">Edit</button>':'')+'</div>';
+            '<div class="ndd-controls" data-ndd-control="'+item.n+'" hidden></div>'+'</div>';
         };
         element.innerHTML='<div class="ndd-title">'+esc(desc.title||"")+'</div>'+
           (prim.length?'<div class="ndd-primary" style="--rows:'+prim.length+'">'+prim.map(item=>cell(item,false)).join("")+'</div>':'')+
           (sec.length?'<div class="ndd-secondary" style="--secondary-rows:'+rows+'">'+groups.map(group=>
             '<div class="ndd-secondary-row" style="--row-cols:'+group.length+'">'+group.map(item=>cell(item,true)).join("")+'</div>').join("")+'</div>':'')+
           (!items.length?'<div class="ndd-empty">Select fields to build the numeric display.</div>':'');
-        element.querySelectorAll("[data-ndd-edit]").forEach(button=>{
-          button.onclick=()=>{const field=desc.items?.[Number(button.dataset.nddEdit)];if(field?.type==="editable")edit(field);};
-        });
         this.refresh();
       },
       resize() {
@@ -210,7 +229,7 @@
       },
       destroy(){
         if(!alive)return;
-        alive=false;closeDialog();
+        alive=false;controls.clear();
         observer.disconnect();
         IRIS_EE.off("obs.live.metric",metric);
         IRIS_EE.off("obs.live.reset",reset);
@@ -224,6 +243,6 @@
     catch(error){inst.destroy();throw error;}
     return inst;
   }
-  NX.NDD={create,fresh,defaultPanel,validate,keys,bindings,reading,unit,formatted,label,editRequest,prefix:"/frb/ndd/"};
+  NX.NDD={create,fresh,defaultPanel,validate,keys,bindings,reading,unit,formatted,label,editRequest,propertyType,controlMode,typeName:(mid,key)=>TYPE_NAMES[propertyType(mid,key)],prefix:"/frb/ndd/"};
 })();
 
