@@ -2,8 +2,7 @@
 (function () {
   const host = devcon.querySelector('.dc-rtdb');
   host.innerHTML = `
-    <div class="dc-rtdb-heading"><h3>RTDB</h3><select class="dc-rtdb-view"><option value="mid">MID tree</option><option value="bv" selected>BV tree</option></select><button class="dc-rtdb-redraw" type="button" title="Rebuild the tree from the current OBS RTDB">Clear / redraw</button></div>
-    <label class="dc-rtdb-filter" style="display:flex;align-items:center;gap:8px;margin-bottom:8px">Device <select class="dc-rtdb-device" aria-label="Filter BV metrics by device"><option value="">All devices</option></select></label>
+    <div class="dc-rtdb-heading"><h3>RTDB</h3><button class="dc-rtdb-redraw" type="button" title="Rebuild the tree from the current OBS RTDB">Clear / redraw</button></div>
     <p class="dc-rtdb-scope">OBS live RTDB · current metric values only</p>
     <div class="dc-rtdb-scroll" role="tree" aria-label="RTDB properties"></div>
     <style>
@@ -18,13 +17,6 @@
       .dc-rtdb-scroll details { margin-left:12px; min-width:0; }
       .dc-rtdb-doc { position:relative; min-width:0; }
       .dc-rtdb-doc > details { margin-left:0; }
-      .dc-rtdb-doc > details > summary { padding-right:116px; overflow:hidden;
-        text-overflow:ellipsis; }
-      .dc-rtdb-flags { position:absolute; right:2px; top:0; display:flex; gap:5px;
-        align-items:center; white-space:nowrap; }
-      .dc-rtdb-flag { display:flex; gap:2px; align-items:center; cursor:pointer; }
-      .devcon .dc-rtdb-flag input { padding:0; margin:0; width:14px; height:14px;
-        accent-color:var(--acc3); }
       .dc-rtdb-scroll summary { cursor:pointer; white-space:nowrap; }
       .dc-rtdb-scroll summary:hover { color:#ffae72; }
       .dc-rtdb-children { border-left:1px solid var(--border); margin-left:5px;
@@ -65,21 +57,6 @@
   const groupOpen=new Map();
   const groupRows=new Map();
   let copies=new Map();
-  let view='bv';
-  const filter=host.querySelector('.dc-rtdb-device');
-  const filterLabel=host.querySelector('.dc-rtdb-filter');
-  let device='';
-  function updateDevices(){
-    const names=new Map();
-    for(const d of [...CORE_CONNECTION.expected(),...CORE_CONNECTION.rows()])if(d.cid)names.set(d.cid,d.name||d.id||d.cid);
-    const ids=[...new Set(Object.values(OBS_LIVE_RTDB.AL).filter(d=>d.dv_local).map(d=>d.cid))].sort((a,b)=>(names.get(a)||a).localeCompare(names.get(b)||b));
-    if(device&&!ids.includes(device))device='';
-    const options=[['','All devices'],...ids.map(cid=>[cid,(names.get(cid)||cid)+' ('+cid+')'])];
-    if(JSON.stringify(options)!==filter.dataset.options){filter.replaceChildren(...options.map(([value,label])=>new Option(label,value)));filter.dataset.options=JSON.stringify(options);}
-    filter.value=device;
-    filterLabel.style.display=view==='bv'?'flex':'none';
-  }
-  filter.onchange=()=>{device=filter.value;redrawTree();};
   const selected=new Set();
   globalThis.OBS_CHART_SELECTION=selected;
   function isProfile(mid){
@@ -139,18 +116,10 @@
       }else if(child.chartCheck){child.chartCheck.remove();child.chartCheck=null;}
     }
   }
-  host.querySelector('.dc-rtdb-view').onchange=e=>{view=e.target.value;redrawTree();};
   const isBranch = value => value !== null && typeof value === 'object';
   const keysOf = value => Array.isArray(value) ?
     Array.from({ length:value.length }, (_, index) => String(index)) : Object.keys(value);
-  const visibleKeys = node => {
-    const value = node.read();
-    if (node.document && value.view_live_only) {
-      return [...new Set(['bindex', ...(Array.isArray(value.keys) ? value.keys : []), 'ts'])]
-        .filter(key => Object.hasOwn(value, key));
-    }
-    return keysOf(value);
-  };
+  const visibleKeys = node => keysOf(node.read());
   const valueText = (value, node) => {
     if (value === undefined) return 'undefined';
     if (typeof value === 'number' && !Number.isFinite(value)) return String(value);
@@ -160,16 +129,13 @@
   };
   const unitText = (value, node) => {
     const doc = node.owner;
-    if(doc?.semantic)return typeof value==='number'?(doc.units?.[node.key]||doc.unit||''):'';
-    const metric = node.key === 'ts' || doc?.keys?.includes(node.key);
-    return doc?.view_units && metric && typeof value === 'number' ?
-      (doc.units?.[node.key]||'') : '';
+    return typeof value==='number'?(doc?.units?.[node.key]||doc?.unit||''):'';
   };
 
-  function makeNode(key, read, owner = null, isDocument = false) {
+  function makeNode(key, read, owner = null) {
     const value = read();
     const branch = isBranch(value);
-    const node = { key, read, branch, owner, document:isDocument, items:new Map() };
+    const node = { key, read, branch, owner, items:new Map() };
     if (branch) {
       const details = document.createElement('details');
       const summary = document.createElement('summary');
@@ -221,7 +187,6 @@
     if (!node.el.open) return;
     const value = node.read();
     if (!isBranch(value)) return;
-    if (node.document) node.children.classList.toggle('live', !!value.view_live_only);
     setSize(node, value);
     const keys = visibleKeys(node);
     const wanted = new Set(keys);
@@ -251,12 +216,6 @@
     if(node.owner?.semantic&&node.chartCheck)refreshChecks(node);
   }
 
-  function updateDocumentLabel(node,mid) {
-    const doc=OBS_LIVE_RTDB.AL[mid];
-    const label=node.el.querySelector('.dc-rtdb-key');
-    label.textContent=mid;
-    node.el.querySelector('summary').title=label.textContent;
-  }
   function updateSeriesRow(entry,doc){
     const v=doc.value;
     entry.summary.textContent=' '+(doc.value?.form==='mission'?'MissionBV':'SeriesBV')+' ['+v.count+'] '+doc.unit;
@@ -265,97 +224,45 @@
   function addDocument(mid, parent=list, registry=documents) {
     if (registry.has(mid)) return;
     const doc = OBS_LIVE_RTDB.AL[mid];
-    if(!doc||(doc.dv_local?'bv':'mid')!==view||(view==='bv'&&device&&doc.cid!==device))return;
-    if(view==='bv'){
-      const row=document.createElement('div');row.className='dc-rtdb-doc semantic';
-      if(['series','mission'].includes(doc.value?.form)){
-        row.classList.add('profile');
-        const label=document.createElement('span');label.className='dc-rtdb-key';label.textContent=mid;
-        const summary=document.createElement('span');summary.className='dc-rtdb-value';
-        const check=document.createElement('input');check.type='checkbox';check.className='dc-rtdb-series-check';
-        check.setAttribute('aria-label','Plot '+mid+' profile');check.checked=selectedKeys(mid).has('series');
-        check.onchange=()=>updateSelection(mid,check.checked?['series']:[]);
-        row.append(check,label,summary);parent.append(row);
-        const entry={series:true,row,summary,check};registry.set(mid,entry);updateSeriesRow(entry,doc);
-        list.querySelector('.dc-rtdb-empty-message')?.remove();return;
-      }
-      const check=document.createElement('input');check.type='checkbox';
-      check.setAttribute('aria-label','Plot all '+mid+' series');
-      check.onchange=()=>updateSelection(mid,check.checked?numericKeys(mid):[]);
-      const read=()=>OBS_LIVE_RTDB.AL[mid]?.value;
-      const owner={get units(){return OBS_LIVE_RTDB.AL[mid]?.units;},get unit(){return OBS_RTDB_CONTEXT.unitFor(mid,OBS_LIVE_RTDB.AL[mid]?.unit);},view_units:true,semantic:true,mid};
-      const node=makeNode(mid,read,owner);
-      node.chartCheck=check;
-      const header=node.branch?node.el.querySelector('summary'):node.el;
-      header.prepend(check);check.style.marginRight='6px';
-      check.onclick=e=>e.stopPropagation();
-      if(node.branch){node.children.classList.add('live');node.el.open=!isProfile(mid);refreshOpen(node);}
-      else{node.el.style.marginLeft='0';node.el.style.display='grid';node.el.style.gridTemplateColumns='auto minmax(7ch,1fr) auto 5ch';node.el.style.gap='5px';}
-      row.append(node.el);parent.append(row);
-      registry.set(mid,{semantic:true,node,row});refreshChecks(node);list.querySelector('.dc-rtdb-empty-message')?.remove();return;
+    if(!doc?.dv_local)return;
+    const row=document.createElement('div');row.className='dc-rtdb-doc semantic';
+    if(['series','mission'].includes(doc.value?.form)){
+      row.classList.add('profile');
+      const label=document.createElement('span');label.className='dc-rtdb-key';label.textContent=mid;
+      const summary=document.createElement('span');summary.className='dc-rtdb-value';
+      const check=document.createElement('input');check.type='checkbox';check.className='dc-rtdb-series-check';
+      check.setAttribute('aria-label','Plot '+mid+' profile');check.checked=selectedKeys(mid).has('series');
+      check.onchange=()=>updateSelection(mid,check.checked?['series']:[]);
+      row.append(check,label,summary);parent.append(row);
+      const entry={series:true,row,summary,check};registry.set(mid,entry);updateSeriesRow(entry,doc);
+      list.querySelector('.dc-rtdb-empty-message')?.remove();return;
     }
-    if (typeof doc.view_live_only !== 'boolean') doc.view_live_only = true;
-    if (typeof doc.view_units !== 'boolean') doc.view_units = true;
-    const node = makeNode(mid, () => {const d=OBS_LIVE_RTDB.AL[mid];return {...d,...Object.fromEntries(d.keys.map(k=>[k,OBS_LIVE_RTDB.AL[k]?.value])),ts:d.last_ts};}, doc, true);
-    updateDocumentLabel(node,mid);
-    const row = document.createElement('div');
-    row.className = 'dc-rtdb-doc';
-    row.appendChild(node.el);
-    const flags = document.createElement('span');
-    flags.className = 'dc-rtdb-flags';
-    for (const [field, title] of [['view_live_only', 'Live'], ['view_units', 'Units']]) {
-      const control = document.createElement('label');
-      control.className = 'dc-rtdb-flag';
-      control.title = field === 'view_live_only' ? 'Show only current metric data' :
-        'Annotate metric values with units';
-      const input = document.createElement('input');
-      input.type = 'checkbox';
-      input.checked = !!doc[field];
-      input.addEventListener('change', () => {
-        doc[field] = input.checked;
-        if (node.el.open) refreshOpen(node);
-        else setSize(node, doc);
-      });
-      control.append(input, document.createTextNode(title));
-      flags.appendChild(control);
-    }
-    row.appendChild(flags);
-    registry.set(mid, node);
-    parent.appendChild(row);
-    list.querySelector('.dc-rtdb-empty-message')?.remove();
-    node.el.open = true;
-    refreshOpen(node);
-  }
-  function refreshMetricField(node, key) {
-    let child = node.items.get(key);
-    const read = () => node.read()?.[key];
-    const value = read();
-    if (!child || child.branch !== isBranch(value)) {
-      child?.el.remove();
-      child = makeNode(key, read, node.owner);
-      node.items.set(key, child);
-      node.children.appendChild(child.el);
-    } else if (child.branch) {
-      if (child.el.open) refreshOpen(child);
-    } else {
-      const next = valueText(value, child);
-      if (child.text.textContent !== next) child.text.textContent = next;
-      const unit = unitText(value, child);
-      if (child.unit.textContent !== unit) child.unit.textContent = unit;
-    }
+    const check=document.createElement('input');check.type='checkbox';
+    check.setAttribute('aria-label','Plot all '+mid+' series');
+    check.onchange=()=>updateSelection(mid,check.checked?numericKeys(mid):[]);
+    const read=()=>OBS_LIVE_RTDB.AL[mid]?.value;
+    const owner={get units(){return OBS_LIVE_RTDB.AL[mid]?.units;},get unit(){return OBS_RTDB_CONTEXT.unitFor(mid,OBS_LIVE_RTDB.AL[mid]?.unit);},view_units:true,semantic:true,mid};
+    const node=makeNode(mid,read,owner);
+    node.chartCheck=check;
+    const header=node.branch?node.el.querySelector('summary'):node.el;
+    header.prepend(check);check.style.marginRight='6px';
+    check.onclick=e=>e.stopPropagation();
+    if(node.branch){node.children.classList.add('live');node.el.open=!isProfile(mid);refreshOpen(node);}
+    else{node.el.style.marginLeft='0';node.el.style.display='grid';node.el.style.gridTemplateColumns='auto minmax(7ch,1fr) auto 5ch';node.el.style.gap='5px';}
+    row.append(node.el);parent.append(row);
+    registry.set(mid,{semantic:true,node,row});refreshChecks(node);list.querySelector('.dc-rtdb-empty-message')?.remove();return;
   }
   function entries(mid){
     return [documents.get(mid),...([...copies.values()].map(m=>m.get(mid)))].filter(Boolean);
   }
   function visibleMember(mid){
     const doc=OBS_LIVE_RTDB.AL[mid];
-    return doc?.dv_local&&(!device||doc.cid===device);
+    return !!doc?.dv_local;
   }
   function grouped(mid){
-    return view==='bv'&&Object.values(OBS_LIVE_RTDB.groups).some(g=>g.members.includes(mid));
+    return Object.values(OBS_LIVE_RTDB.groups).some(g=>g.members.includes(mid));
   }
   function renderGroup(group){
-    if(device&&!group.members.some(visibleMember)&&group.cid!==device)return;
     const row=document.createElement('details');row.className='dc-rtdb-doc semantic dc-rtdb-group';
     const title=document.createElement('summary'),label=document.createElement('span'),count=document.createElement('span');
     label.className='dc-rtdb-key';label.textContent=group.mid;
@@ -369,26 +276,25 @@
     for(const mid of group.members)if(visibleMember(mid))addDocument(mid,children,registry);
   }
   function redrawTree() {
-    updateDevices();
     list.replaceChildren();
     documents.clear();groupRows.clear();copies=new Map();
-    if(view==='bv')for(const group of Object.values(OBS_LIVE_RTDB.groups))renderGroup(group);
+    for(const group of Object.values(OBS_LIVE_RTDB.groups))renderGroup(group);
     for (const mid of Object.keys(OBS_LIVE_RTDB.AL))if(!grouped(mid))addDocument(mid);
     if (!documents.size&&!groupRows.size) {
       const empty = document.createElement('div');
       empty.className = 'dc-rtdb-empty dc-rtdb-empty-message';
-      empty.textContent = view==='bv'?'Waiting for BV metrics':'Waiting for MID metrics';
+      empty.textContent = 'Waiting for BV metrics';
       list.appendChild(empty);
     }
   }
   host.querySelector('.dc-rtdb-redraw').addEventListener('click', redrawTree);
   redrawTree();
 
-  IRIS_EE.on('obs.live.reset',()=>{selected.clear();device='';redrawTree();IRIS_EE.emit('obs.chart.selection');});
+  IRIS_EE.on('obs.live.reset',()=>{selected.clear();redrawTree();IRIS_EE.emit('obs.chart.selection');});
   IRIS_EE.on('obs.live.groups',redrawTree);
   IRIS_EE.on('obs.live.metric',metric=>{
     const mid=metric.mid;
-    if(metric.kind==='bv')updateDevices();
+    if(!OBS_LIVE_RTDB.AL[mid]?.dv_local)return;
     if(grouped(mid)){
       for(const group of Object.values(OBS_LIVE_RTDB.groups))if(group.members.includes(mid)&&visibleMember(mid)){
         if(!groupRows.has(group.mid)){redrawTree();return;}
@@ -397,7 +303,7 @@
     }else if(!documents.has(mid)){addDocument(mid);return;}
     const doc=OBS_LIVE_RTDB.AL[mid];
     for(const node of entries(mid)){
-    if(view==='bv'&&Boolean(node.series)!==(['series','mission'].includes(doc.value?.form))){selected.delete(mid);delete doc.view_chart_keys;redrawTree();IRIS_EE.emit('obs.chart.selection');return;}
+    if(Boolean(node.series)!==(['series','mission'].includes(doc.value?.form))){selected.delete(mid);delete doc.view_chart_keys;redrawTree();IRIS_EE.emit('obs.chart.selection');return;}
     if(node.series){updateSeriesRow(node,doc);continue;}
     if(node.semantic){
       const n=node.node,v=n.read();
@@ -407,9 +313,6 @@
       refreshChecks(n);
       continue;
     }
-    updateDocumentLabel(node,mid);
-    if(node.el.open)refreshOpen(node);
     }
   });
 })();
-

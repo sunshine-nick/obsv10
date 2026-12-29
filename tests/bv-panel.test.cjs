@@ -1,0 +1,34 @@
+const test=require("node:test"),assert=require("node:assert/strict"),vm=require("node:vm"),fs=require("node:fs"),path=require("node:path");
+class Element {
+ constructor(tag){this.tagName=tag;this.children=[];this.style={};this.className="";this.listeners={};this.textContent="";this.classList={add:n=>{this.className+=" "+n;}};}
+ append(...nodes){for(const node of nodes)this.appendChild(node);}
+ appendChild(node){node.remove();node.parentNode=this;this.children.push(node);return node;}
+ prepend(node){node.remove();node.parentNode=this;this.children.unshift(node);}
+ remove(){if(this.parentNode){this.parentNode.children=this.parentNode.children.filter(c=>c!==this);this.parentNode=null;}}
+ replaceChildren(...nodes){for(const c of [...this.children])c.remove();this.append(...nodes);}
+ addEventListener(name,fn){this.listeners[name]=fn;}
+ setAttribute(name,value){this[name]=value;}
+ querySelector(selector){for(const node of this.children){if(selector.startsWith(".")?node.className.split(/\s+/).includes(selector.slice(1)):node.tagName===selector)return node;const child=node.querySelector(selector);if(child)return child;}return null;}
+}
+test("Operations has one unfiltered BV tree with live chart selection",()=>{
+ const host=new Element("div"),list=new Element("div"),redraw=new Element("button");
+ list.className="dc-rtdb-scroll";redraw.className="dc-rtdb-redraw";host.append(list,redraw);
+ const AL={legacy:{mid:"legacy",dv_local:false,keys:["temp"]},climate0:{dv_local:true,cid:"A",value:{temp0:20},units:{temp0:"deg C"}},pid0:{dv_local:true,cid:"B",value:{op:false,pv:21},units:{op:"1",pv:"deg C"}},forecast:{dv_local:true,cid:"C",value:{form:"series",count:2,values:[1,2]},unit:"EUR/kWh"}};
+ const events=new Map(),EE={on(n,f){events.set(n,f);},emit(n,v){events.get(n)?.(v);}};
+ const context=vm.createContext({devcon:{querySelector:()=>host},document:{createElement:t=>new Element(t)},OBS_LIVE_RTDB:{AL,groups:{epex:{mid:"epex",members:["forecast"]}}},OBS_RTDB_CONTEXT:{unitFor:(mid,unit)=>unit},IRIS_EE:EE});
+ const src=fs.readFileSync(path.join(__dirname,"../tabs/devcon/rtdb.tree.panel.js"),"utf8");
+ vm.runInContext(src,context);
+ assert.doesNotMatch(host.innerHTML,/<select|dc-rtdb-device|MID tree/);
+ const labels=()=>list.children.map(c=>c.querySelector(".dc-rtdb-key").textContent);
+ assert.deepEqual(labels(),["epex","climate0","pid0"]);
+ const pid=list.children[2],branch=pid.children[0],op=branch.querySelector(".dc-rtdb-children").children[0].querySelector("input");
+ op.checked=true;op.onchange();
+ assert.deepEqual([...context.OBS_CHART_SELECTION],["pid0"]);
+ assert.deepEqual([...AL.pid0.view_chart_keys],["op"]);
+ AL.pid0.value.op=true;EE.emit("obs.live.metric",{mid:"pid0",kind:"bv"});
+ assert.equal(branch.querySelector(".dc-rtdb-children").children[0].querySelector(".dc-rtdb-value").textContent,"true");
+ AL.extra={dv_local:true,cid:"D",value:4,unit:"1"};EE.emit("obs.live.metric",{mid:"extra",kind:"bv"});
+ assert.deepEqual(labels(),["epex","climate0","pid0","extra: "]);
+ redraw.listeners.click();assert.deepEqual([...context.OBS_CHART_SELECTION],["pid0"]);
+ assert.deepEqual(labels(),["epex","climate0","pid0","extra: "]);
+});
