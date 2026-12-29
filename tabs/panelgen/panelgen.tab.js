@@ -69,6 +69,13 @@ function render(){
    const reading=field(box,"BV.property",pair(f),v=>{if(v){[f.mid,f.key]=JSON.parse(v);}else{f.mid="";f.key="";}sync(true);},"select");
    reading.dataset.bindingIndex=String(i);
    field(box,"Role",f.role,v=>{f.role=v;arrange();},"select",{options:[["primary","Primary"],["secondary","Secondary"]]});
+   const precision=field(box,"Decimals",f.precision===null?"auto":String(f.precision??2),
+     v=>f.precision=v==="auto"?null:Number(v),"select",
+     {options:[["auto","Auto"],...Array.from({length:11},(_,n)=>[String(n),String(n)])]});
+   // Boolean state text is independent of decimal precision. Keep the saved
+   // setting so rebinding the reading to a numeric property does not lose it.
+   precision.disabled=typeof PG.reading(f.mid,f.key)==="boolean";
+   reading.addEventListener("change",()=>{precision.disabled=typeof PG.reading(f.mid,f.key)==="boolean";});
    const actions=document.createElement("div");actions.className="pg-toolbar";box.append(actions);
    for(const [caption,delta] of [["Move up",-1],["Move down",1]])button(actions,caption,()=>{[doc.items[i],doc.items[i+delta]]=[doc.items[i+delta],doc.items[i]];renderFields();preview();}).disabled=i+delta<0||i+delta>=doc.items.length;
    button(actions,"Remove",()=>{doc.items.splice(i,1);renderFields();arrange();preview();});
@@ -78,7 +85,7 @@ function render(){
  addSelect.onchange=()=>{
   if(!addSelect.value)return;
   const [mid,key]=JSON.parse(addSelect.value),first=!doc.items.length;
-  doc.items.push({mid,key,role:first?"primary":"secondary"});
+  doc.items.push({mid,key,role:first?"primary":"secondary",precision:2});
   if(first&&d.primaryLayout==="single")d.height=78;else if(d.height<160)d.height=240;
   height.value=d.height;renderFields();arrange();preview();
  };

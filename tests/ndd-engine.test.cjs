@@ -12,7 +12,7 @@ const load=()=> {
 test("V9 descriptors and defaults use live BV properties and preserve native units",()=>{
  const {PG}=load(),d=PG.defaultPanel("pid0","pv");
  assert.equal(d.kind,"numeric-display");assert.equal(d.items[0].role,"primary");assert.equal(d.title,"pid0.pv");
- assert.equal(PG.formatted("pid0","pv"),"20.5");assert.equal(PG.unit("pid0","pv"),"deg C");
+ assert.equal(PG.formatted("pid0","pv"),"20.50");assert.equal(PG.unit("pid0","pv"),"deg C");
  assert.equal(PG.formatted("pid0","op"),"false");assert.equal(PG.unit("pid0","op"),"");
  assert.equal(PG.formatted("remote","value"),"—");assert.equal(PG.unit("energy","value"),"EUR");
  assert.equal(PG.keys("series").length,0);assert.equal(PG.keys("pid0").length,2);
@@ -22,7 +22,7 @@ test("shared renderer reacts to metric events and reset, and removes handlers on
  const {PG,AL,EE,handlers,make}=load(),el=make();
  el.nodes=[{dataset:{nddReading:"0"},nextElementSibling:{}}];
  const inst=PG.create({element:el,descriptor:PG.defaultPanel("pid0","pv")});
- assert.equal(el.nodes[0].textContent,"20.5");assert.equal(el.nodes[0].nextElementSibling.textContent,"deg C");
+ assert.equal(el.nodes[0].textContent,"20.50");assert.equal(el.nodes[0].nextElementSibling.textContent,"deg C");
  AL.pid0.value.pv=21.25;EE.emit("obs.live.metric",{mid:"pid0"});assert.equal(el.nodes[0].textContent,"21.25");
  inst.update(PG.defaultPanel("pid0","op"));assert.equal(el.nodes[0].textContent,"false");
  delete AL.pid0;EE.emit("obs.live.reset");assert.equal(el.nodes[0].textContent,"—");
@@ -39,4 +39,21 @@ test("BV.property options follow the live inventory, including recovery after an
  assert.equal(options[0].label,"room.pid0.op");
  assert.equal(options[0].id,JSON.stringify(["room.pid0","op"]));
  assert.equal(PG.reading(options[0].mid,options[0].key),false);
+});
+
+test("per-reading fixed decimal precision, automatic formatting, and Boolean states",()=>{
+ const {PG,AL,make}=load();AL.pid0.value.sp=22;
+ assert.equal(PG.formatted("pid0","sp"),"22.00");
+ assert.equal(PG.formatted("pid0","pv",3),"20.500");
+ assert.equal(PG.formatted("pid0","pv",0),"21");
+ assert.equal(PG.formatted("pid0","sp",null),"22");
+ assert.equal(PG.formatted("pid0","op",6),"false");
+ const d=PG.defaultPanel("pid0","sp");assert.equal(d.items[0].precision,2);
+ d.items.push({mid:"pid0",key:"pv",role:"secondary",precision:3});
+ const el=make();el.nodes=[0,1].map(n=>({dataset:{nddReading:String(n)},nextElementSibling:{}}));
+ const inst=PG.create({element:el,descriptor:d});
+ assert.equal(el.nodes[0].textContent,"22.00");assert.equal(el.nodes[1].textContent,"20.500");
+ d.items[0].precision=1;inst.update(d);assert.equal(el.nodes[0].textContent,"22.0");assert.equal(el.nodes[1].textContent,"20.500");
+ assert.equal(AL.pid0.value.sp,22);d.items[0].precision=11;assert.throws(()=>PG.validate(d),/precision/);
+ inst.destroy();
 });

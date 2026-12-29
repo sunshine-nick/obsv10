@@ -58,15 +58,18 @@
       mid,key,id:JSON.stringify([mid,key]),label:label(mid,key)
     })));
   }
-  function formatted(mid,key){
+  function formatted(mid,key,precision=2){
     const value=reading(mid,key);
     if(typeof value==="boolean")return value?"true":"false";
     if(!Number.isFinite(value))return "—";
-    return value.toLocaleString(undefined,{maximumFractionDigits:6});
+    // Only format the display; the underlying RTDB value is unchanged.
+    if(precision===null)return value.toLocaleString(undefined,{maximumFractionDigits:6});
+    const digits=Number.isInteger(precision)&&precision>=0&&precision<=10?precision:2;
+    return value.toLocaleString(undefined,{minimumFractionDigits:digits,maximumFractionDigits:digits});
   }
   function defaultPanel(mid,key){
     const d=fresh();d.title=label(mid,key);d.design.width=200;d.design.height=90;
-    d.items=[{mid,key,role:"primary"}];return d;
+    d.items=[{mid,key,role:"primary",precision:2}];return d;
   }
   function validate(doc,save=true){
     if(doc?.kind!=="numeric-display"||!Array.isArray(doc.items))throw Error("Expected a numeric display descriptor.");
@@ -76,6 +79,7 @@
     if(d.secondaryShare!=null&&(!Number.isFinite(d.secondaryShare)||d.secondaryShare<15||d.secondaryShare>80))throw Error("Invalid secondary height.");
     if(!Number.isInteger(d.secondaryRows)||d.secondaryRows<1)throw Error("Invalid secondary rows.");
     if(save&&(!doc.items.length||doc.items.some(i=>typeof i.mid!=="string"||!i.mid||typeof i.key!=="string"||!i.key||!["primary","secondary"].includes(i.role))))throw Error("Choose a BV and property for each reading.");
+    if(doc.items.some(i=>i.precision!=null&&(!Number.isInteger(i.precision)||i.precision<0||i.precision>10)))throw Error("Decimal precision must be Auto or 0–10.");
     if(new Set(doc.items.map(i=>JSON.stringify([i.mid,i.key]))).size!==doc.items.length)throw Error("A field is selected more than once.");
     return doc;
   }
@@ -108,7 +112,7 @@
         element.querySelectorAll("[data-ndd-reading]").forEach(node=>{
           const field=desc.items?.[Number(node.dataset.nddReading)];
           if(field&&(!mid||field.mid===mid)){
-            node.textContent=formatted(field.mid,field.key);
+            node.textContent=formatted(field.mid,field.key,field.precision);
             const u=node.nextElementSibling;
             if(u)u.textContent=desc.design?.showUnits===false?"":unit(field.mid,field.key);
           }

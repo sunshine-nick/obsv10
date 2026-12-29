@@ -33,7 +33,7 @@ test("V9 panel renderer, Operations selection, PG save/open and FRB reuse",async
  assert.equal(await page.locator(".dc-number-card").count(),1);
  assert.equal(await pv.locator(".dc-rtdb-series-check").isChecked(),true);
  assert.equal(await pv.locator(".dc-rtdb-value").getAttribute("aria-pressed"),"true");
- assert.match(await page.locator(".dc-number-card").innerText(),/20\.5.*deg C/s);
+ assert.match(await page.locator(".dc-number-card").innerText(),/20\.50.*deg C/s);
  await page.evaluate(()=>{OBS_LIVE_RTDB.AL.pid0.value.pv=21.25;IRIS_EE.emit("obs.live.metric",{mid:"pid0"});});
  assert.match(await page.locator(".dc-number-card").innerText(),/21\.25/);
  await page.locator(".dc-number-card button").click();
@@ -45,6 +45,7 @@ test("V9 panel renderer, Operations selection, PG save/open and FRB reuse",async
  const add=pg.getByRole("combobox",{name:"Add RTDB BV.property"});
  await add.selectOption(JSON.stringify(["pid0","pv"]));
  await add.selectOption(JSON.stringify(["pid0","op"]));
+ await pg.locator("fieldset").first().getByLabel("Decimals").selectOption("3");
  await pg.getByText("Save panel",{exact:true}).click();
  await page.waitForFunction(()=>!!docs["/frb/ndd/thermostat"]);
  assert.equal(await page.evaluate(()=>docs["/frb/ndd/thermostat"].items.length),2);
@@ -56,7 +57,7 @@ test("V9 panel renderer, Operations selection, PG save/open and FRB reuse",async
  await page.locator("#frb [data-panels]").selectOption("/frb/ndd/thermostat");
  await page.locator("#frb [data-act=panel]").click();
  await page.locator("#frb .ndd-box").waitFor();
- assert.match(await page.locator("#frb .ndd-box").innerText(),/21\.25/);
+ assert.match(await page.locator("#frb .ndd-box").innerText(),/21\.250/);
  await page.evaluate(()=>{OBS_LIVE_RTDB.AL.pid0.value.op=true;IRIS_EE.emit("obs.live.metric",{mid:"pid0"});});
  assert.match(await page.locator("#frb .ndd-box").innerText(),/true/);
  const op=page.locator("#operations .dc-rtdb-leaf").filter({hasText:"op:"});
