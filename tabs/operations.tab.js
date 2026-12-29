@@ -12,6 +12,13 @@ devcon.innerHTML = `
     .dc-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr); gap:10px; min-height:0; }
     .dc-center {display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:10px;min-height:0;min-width:0;} .dc-grid.console-closed .dc-center {grid-template-rows:minmax(0,1fr);}
     .dc-grid.console-closed .dc-console { display:none; }
+    .dc-grid.console-closed .dc-center.has-numbers {grid-template-rows:minmax(0,1fr) minmax(90px,auto)}
+    .dc-numbers{max-height:30vh;overflow:auto;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start}
+    .dc-numbers[hidden]{display:none}
+    .dc-number-card{position:relative;width:200px;height:90px;flex:none}
+    .dc-number-card .ndd-box{width:100%;height:100%}
+    .dc-number-card button{position:absolute;top:3px;right:3px;padding:0 6px;font-size:12px;line-height:20px;z-index:1}
+    .dc-number-card .ndd-title{padding-right:22px}
     .dc-panel { display:flex; flex-direction:column; min-height:0; }
     .dc-panel h3 { margin:0 0 8px; }
     .dc-placeholder { color:var(--text); }
@@ -37,8 +44,10 @@ devcon.innerHTML = `
       <section class="dc-panel dc-log" aria-label="Event log"></section>
       <div class="dc-center">
         <section class="dc-panel dc-chart"><div style="display:flex;align-items:center;justify-content:space-between"><h3>Chart</h3></div><div class="dc-chart-content" style="flex:1;min-height:0"></div></section>
+        <section class="dc-numbers" aria-label="Live number panels" hidden></section>
       </div>
       <section class="dc-panel dc-rtdb" aria-label="RTDB tree"></section>
     </div>
   </div>
 `;
+

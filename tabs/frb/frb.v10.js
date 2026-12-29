@@ -10,7 +10,7 @@
  .fv10-body{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}.fv10-plot{flex:1;min-height:0}.fv10-bar{flex:none}.fv10-resize{position:absolute;right:0;bottom:0;width:17px;height:17px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 50%,#e87932 50%);touch-action:none}
  .fv10-editor{position:absolute;z-index:5;right:12px;top:10px;width:280px;max-height:85%;overflow:auto;background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:12px;box-shadow:0 6px 20px #0008}.fv10-editor[hidden]{display:none}
  .fv10-editor label{display:flex;gap:6px;align-items:center;padding:3px}.fv10-editor strong{color:#ffae72}.fv10-run .fv10-head,.fv10-run .fv10-resize{display:none}
- </style><div class="fv10"><div class="fv10-toolbar"><button data-act="mode">Run</button><button data-act="new">New scene</button><button data-act="add">+ Default chart</button><select data-named><option value="">Named chart…</option></select><button data-act="named">+ Named chart</button><input data-name placeholder="Scene name"><button data-act="save">Save scene</button><select data-scenes><option value="">Saved scenes…</option></select><button data-act="open">Open</button><button data-act="refresh">Refresh list</button><span data-status></span></div><div class="fv10-area"><div class="fv10-canvas"></div><div class="fv10-editor" hidden></div></div></div>`;
+ </style><div class="fv10"><div class="fv10-toolbar"><button data-act="mode">Run</button><button data-act="new">New scene</button><button data-act="add">+ Default chart</button><select data-named><option value="">Named chart…</option></select><button data-act="named">+ Named chart</button><select data-panels><option value="">Named panel…</option></select><button data-act="panel">+ Named panel</button><input data-name placeholder="Scene name"><button data-act="save">Save scene</button><select data-scenes><option value="">Saved scenes…</option></select><button data-act="open">Open</button><button data-act="refresh">Refresh list</button><span data-status></span></div><div class="fv10-area"><div class="fv10-canvas"></div><div class="fv10-editor" hidden></div></div></div>`;
  const q=s=>root.querySelector(s),canvas=q(".fv10-canvas"),editor=q(".fv10-editor"),status=s=>q("[data-status]").textContent=s;
  let V10,db;
  let scene={v:1,kind:"frb-board",name:"",items:[]},design=true,editing=null,epoch=0,ready=false;
@@ -28,9 +28,13 @@
   try{
    let desc;
    if(item.kind==="default-chart")desc=NX.defaultChart(available(item));
-   else {desc=await db.get(item.ref);if(desc?.v!==4)throw Error("Named chart unavailable");}
+   else {desc=await db.get(item.ref);if(item.kind==="panel")NX.NDD.validate(desc);else if(desc?.v!==4)throw Error("Named chart unavailable");}
    if(gen!==epoch||turn!==m.turn)return;
    if(!desc)return;
+   if(item.kind==="panel"){
+    const element=document.createElement("div");element.style.cssText="width:100%;height:100%";m.plot.append(element);
+    m.inst=NX.NDD.create({element,descriptor:desc});return;
+   }
    desc=JSON.parse(JSON.stringify(desc));delete desc.layout.width;delete desc.layout.height;desc.layout.autosize=true;
    // FRB plot geometry belongs to the scene object.
    m.inst=NX.ChartGen3.create({div:m.plot,barDiv:m.bar,desc,hideExtraButtons:true,onlog:()=>{}});
@@ -41,7 +45,7 @@
   if(!design||e.button!==0||e.target.closest("button"))return;e.preventDefault();
   const x=e.clientX,y=e.clientY,start={x:item.x,y:item.y,w:item.w,h:item.h};
   const handle=e.currentTarget;handle.setPointerCapture(e.pointerId);
-  function move(ev){const dx=ev.clientX-x,dy=ev.clientY-y;if(resize){item.w=Math.max(300,start.w+dx);item.h=Math.max(240,start.h+dy);}else{item.x=Math.max(0,start.x+dx);item.y=Math.max(0,start.y+dy);}position(item,m);}
+  function move(ev){const dx=ev.clientX-x,dy=ev.clientY-y;if(resize){item.w=Math.max(item.kind==="panel"?140:300,start.w+dx);item.h=Math.max(item.kind==="panel"?65:240,start.h+dy);}else{item.x=Math.max(0,start.x+dx);item.y=Math.max(0,start.y+dy);}position(item,m);}
   function end(){handle.removeEventListener("pointermove",move);handle.removeEventListener("pointerup",end);handle.removeEventListener("pointercancel",end);}
   handle.addEventListener("pointermove",move);handle.addEventListener("pointerup",end);handle.addEventListener("pointercancel",end);
  }
@@ -71,22 +75,23 @@
   box.querySelector(".fv10-head").onpointerdown=e=>drag(e,item,m,false);box.querySelector(".fv10-resize").onpointerdown=e=>drag(e,item,m,true);
   box.oncontextmenu=e=>{if(design&&item.kind==="default-chart"){e.preventDefault();edit(item);}};
   canvas.append(box);position(item,m);mounted.set(item.id,m);
-  m.observer=new ResizeObserver(()=>{if(m.inst?.alive&&m.plot.clientWidth&&m.plot.clientHeight)try{Plotly.Plots.resize(m.plot);}catch(_){}});m.observer.observe(m.plot);
+  m.observer=new ResizeObserver(()=>{if(item.kind!=="panel"&&m.inst?.alive&&m.plot.clientWidth&&m.plot.clientHeight)try{Plotly.Plots.resize(m.plot);}catch(_){}});m.observer.observe(m.plot);
   void mount(item,m);
  }
  function render(){clear();for(const item of scene.items)addBox(item);}
- function add(kind,ref){
+ function add(kind,ref,descriptor){
   const i=scene.items.length,item={id:globalThis.crypto?.randomUUID?.()||String(Date.now())+"-"+i,kind,x:20+(i%2)*620,y:20+Math.floor(i/2)*340,w:600,h:320};
   if(kind==="default-chart")item.bindings=[];else item.ref=ref;
+  if(kind==="panel"){item.w=descriptor.design.width;item.h=descriptor.design.height+30;}
   scene.items.push(item);addBox(item);if(kind==="default-chart")edit(item);
  }
  async function lists(){
-  for(const [selector,prefix,placeholder] of [["[data-scenes]",PREFIX,"Saved scenes…"],["[data-named]","/chartgen3/descriptors/","Named chart…"]]){
+  for(const [selector,prefix,placeholder] of [["[data-scenes]",PREFIX,"Saved scenes…"],["[data-named]","/chartgen3/descriptors/","Named chart…"],["[data-panels]",NX.NDD.prefix,"Named panel…"]]){
    const select=q(selector),old=select.value;select.replaceChildren(new Option(placeholder,""));
    for(const id of await db.list(prefix))select.add(new Option(id.slice(prefix.length),id));select.value=old;
   }
  }
- function mode(){design=!design;q(".fv10").classList.toggle("fv10-run",!design);q('[data-act="mode"]').textContent=design?"Run":"Design";editor.hidden=true;editing=null;for(const act of ["add","named","new","save"])q('[data-act="'+act+'"]').disabled=!design;}
+ function mode(){design=!design;q(".fv10").classList.toggle("fv10-run",!design);q('[data-act="mode"]').textContent=design?"Run":"Design";editor.hidden=true;editing=null;for(const act of ["add","named","panel","new","save"])q('[data-act="'+act+'"]').disabled=!design;}
  root.addEventListener("click",async e=>{
   const act=e.target.dataset.act;if(!act||!ready)return;
   try{
@@ -94,14 +99,16 @@
    if(act==="new"){scene={v:1,kind:"frb-board",name:"",items:[]};q("[data-name]").value="";render();}
    if(act==="add")add("default-chart");
    if(act==="named"&&q("[data-named]").value)add("chart",q("[data-named]").value);
+   if(act==="panel"&&q("[data-panels]").value){const id=q("[data-panels]").value,gen=epoch,p=await db.get(id);if(gen!==epoch||!design)return;NX.NDD.validate(p);add("panel",id,p);}
    if(act==="refresh")await lists();
    if(act==="save"){const name=q("[data-name]").value.trim();if(!name)throw Error("Enter scene name");const id=PREFIX+name.replace(/[^a-zA-Z0-9_.-]/g,"_");scene.name=name;await db.put(id,{...scene,_id:id});await lists();status("Saved "+name);}
-   if(act==="open"&&q("[data-scenes]").value){const doc=await db.get(q("[data-scenes]").value);if(doc?.kind!=="frb-board"||!Array.isArray(doc.items)||doc.items.some(i=>!["default-chart","chart"].includes(i.kind)))throw Error("Not a V10 chart scene");scene=JSON.parse(JSON.stringify(doc));q("[data-name]").value=scene.name;render();status("Opened "+scene.name);}
+   if(act==="open"&&q("[data-scenes]").value){const doc=await db.get(q("[data-scenes]").value);if(doc?.kind!=="frb-board"||!Array.isArray(doc.items)||doc.items.some(i=>!["default-chart","chart","panel"].includes(i.kind)))throw Error("Not a V10 scene");scene=JSON.parse(JSON.stringify(doc));q("[data-name]").value=scene.name;render();status("Opened "+scene.name);}
   }catch(err){status(String(err.message||err));}
  });
  EE.on("obs.live.metric",()=>{for(const item of scene.items)if(item.kind==="default-chart")void mount(item,mounted.get(item.id));});
  EE.on("obs.chart.policy",()=>{for(const item of scene.items)if(item.kind==="default-chart")void mount(item,mounted.get(item.id),true);});
  EE.on("obs.live.reset",()=>{for(const item of scene.items)if(item.kind==="default-chart")void mount(item,mounted.get(item.id),true);});
+ EE.on("obs.panel.saved",({id})=>{if(!ready)return;for(const item of scene.items)if(item.kind==="panel"&&item.ref===id)void mount(item,mounted.get(item.id),true);if(root.classList.contains("active"))void lists().catch(e=>status(e.message));});
  let listed=false,bootJob=null;
  function refreshLists(){
   if(!CORE_CONNECTION.primary()){listed=false;return;}
@@ -119,3 +126,4 @@
   else refreshLists();
  };
 })();
+

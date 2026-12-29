@@ -1,0 +1,30 @@
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const vm=require("node:vm"),fs=require("node:fs"),path=require("node:path");
+const load=()=> {
+ const handlers=new Map(),make=()=>({classList:{add(){},toggle(){},contains(){return false;}},style:{setProperty(){}},querySelectorAll(){return this.nodes||[];}});
+ const AL={pid0:{dv_local:true,value:{pv:20.5,op:false},units:{pv:"deg C",op:"1"}},energy:{dv_local:true,value:1.234567,unit:"EUR"},series:{dv_local:true,value:{form:"series",count:2}},remote:{dv_local:false,value:123}};
+ const EE={on(n,f){if(!handlers.has(n))handlers.set(n,new Set());handlers.get(n).add(f);},off(n,f){handlers.get(n)?.delete(f);},emit(n,v){for(const f of handlers.get(n)||[])f(v);}};
+ const context={window:{},OBS_LIVE_RTDB:{AL},IRIS_EE:EE,document:{createElement:make,head:{appendChild(){}}},ResizeObserver:class{observe(){}disconnect(){}}};
+ vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,"../tabs/panelgen/ndd.engine.js"),"utf8"),context);
+ return {PG:context.window.NX.NDD,AL,EE,handlers,make};
+};
+test("V9 descriptors and defaults use live BV properties and preserve native units",()=>{
+ const {PG}=load(),d=PG.defaultPanel("pid0","pv");
+ assert.equal(d.kind,"numeric-display");assert.equal(d.items[0].role,"primary");assert.equal(d.title,"pid0.pv");
+ assert.equal(PG.formatted("pid0","pv"),"20.5");assert.equal(PG.unit("pid0","pv"),"deg C");
+ assert.equal(PG.formatted("pid0","op"),"false");assert.equal(PG.unit("pid0","op"),"");
+ assert.equal(PG.formatted("remote","value"),"—");assert.equal(PG.unit("energy","value"),"EUR");
+ assert.equal(PG.keys("series").length,0);assert.equal(PG.keys("pid0").length,2);
+ assert.equal(PG.validate(d),d);d.items.push({...d.items[0]});assert.throws(()=>PG.validate(d),/more than once/);
+});
+test("shared renderer reacts to metric events and reset, and removes handlers on destroy",()=>{
+ const {PG,AL,EE,handlers,make}=load(),el=make();
+ el.nodes=[{dataset:{nddReading:"0"},nextElementSibling:{}}];
+ const inst=PG.create({element:el,descriptor:PG.defaultPanel("pid0","pv")});
+ assert.equal(el.nodes[0].textContent,"20.5");assert.equal(el.nodes[0].nextElementSibling.textContent,"deg C");
+ AL.pid0.value.pv=21.25;EE.emit("obs.live.metric",{mid:"pid0"});assert.equal(el.nodes[0].textContent,"21.25");
+ inst.update(PG.defaultPanel("pid0","op"));assert.equal(el.nodes[0].textContent,"false");
+ delete AL.pid0;EE.emit("obs.live.reset");assert.equal(el.nodes[0].textContent,"—");
+ inst.destroy();assert.equal(handlers.get("obs.live.metric").size,0);assert.equal(handlers.get("obs.live.reset").size,0);
+});

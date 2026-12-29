@@ -25,6 +25,9 @@
       .dc-rtdb-doc.semantic.profile { grid-template-columns:13px minmax(max-content,1fr) max-content; }
       .dc-rtdb-key { color:#ffae72; }
       .dc-rtdb-value { color:var(--text); font-variant-numeric:tabular-nums; text-align:right; }
+      .dc-rtdb-value[data-panel]{cursor:pointer;border-radius:3px}
+      .dc-rtdb-value[data-panel]:hover,.dc-rtdb-value[data-panel]:focus-visible{color:#ffae72;outline:1px solid var(--acc)}
+      .dc-rtdb-value[data-panel="open"]{background:var(--acc);color:white}
       .dc-rtdb-unit { color:var(--text); }
       .dc-rtdb-empty { color:var(--text); }
       .dc-rtdb-check-slot { display:flex; align-items:center; width:13px; }
@@ -82,6 +85,20 @@
     }
     node.chartCheck.checked=checked;
     node.chartCheck.disabled=!enabled&&!checked;
+    const panels=globalThis.OBS_NUMBER_PANELS;
+    if(panels){
+      const open=panels.has(mid,key),can=enabled||open;
+      if(can){
+        node.text.dataset.panel=open?"open":"closed";
+        node.text.tabIndex=0;node.text.setAttribute("role","button");
+        node.text.setAttribute("aria-pressed",String(open));node.text.title="Toggle live number panel";
+        node.text.onclick=()=>panels.toggle(mid,key);
+        node.text.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();panels.toggle(mid,key);}};
+      }else{
+        delete node.text.dataset.panel;node.text.removeAttribute("tabindex");node.text.removeAttribute("role");
+        node.text.removeAttribute("aria-pressed");node.text.removeAttribute("title");node.text.onclick=node.text.onkeydown=null;
+      }
+    }
   }
   function refreshChecks(node){
     const mid=node.owner.mid,keys=numericKeys(mid),chosen=selectedKeys(mid);
@@ -269,6 +286,7 @@
 
   IRIS_EE.on('obs.live.reset',()=>{selected.clear();collapseAndRedraw();IRIS_EE.emit('obs.chart.selection');});
   IRIS_EE.on('obs.live.groups',redrawTree);
+  IRIS_EE.on('obs.panel.selection',({mid})=>{for(const entry of entries(mid))if(entry.semantic)refreshChecks(entry.node);});
   IRIS_EE.on('obs.live.metric',metric=>{
     const mid=metric.mid;
     if(!OBS_LIVE_RTDB.AL[mid]?.dv_local)return;
@@ -293,3 +311,4 @@
     }
   });
 })();
+

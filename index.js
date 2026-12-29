@@ -5,6 +5,8 @@
  await require("./tabs/about.tab.js");
  await require("./tabs/operations.tab.js");
  await require("./tabs/devcon/eventlog.panel.js");
+ await require("./tabs/panelgen/ndd.engine.js");
+ await require("./tabs/devcon/number.panel.js");
  await require("./tabs/devcon/rtdb.tree.panel.js");
  const updateStatus=document.getElementById("doc-updates");
  let documentUpdates=0;
@@ -25,7 +27,9 @@
  await require("./tabs/devcon/chart.panel.js");
  await require("./tabs/console.tab.js");
  await require("./tabs/chartgen3/chartgen3.tab.js");
+ await require("./tabs/panelgen/panelgen.tab.js");
  await require("./tabs/frb/frb.v10.js");
  await require("./tabs/calibration/calibration.math.js");
  await require("./tabs/calibration/calibration.tab.js");
 }catch(e){document.getElementById("tabcontent").textContent=String(e);console.error(e);}})();
+
