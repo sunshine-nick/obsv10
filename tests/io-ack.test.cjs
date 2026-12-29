@@ -14,6 +14,15 @@ test("OBS sends intent; only matching post-RTDB ACK completes it",async()=>{
  const q=ctx.OBS_IO.request({mid:"pid0",key:"pv",action:"override",active:true,value:20});
  assert.equal(AL.pid0.types.pv,"o");AL.pid0.types.pv="a";AL.pid0.value.pv=20;
  EE.emit("ACK.pid0",{ACK:sent[1].request,cid:"device"});await q;
+ AL.pid0.value.humi=50;AL.pid0.types.humi="b";
+ const g=ctx.OBS_IO.request({mid:"pid0",key:"humi",action:"get_bounds"});
+ EE.emit("ACK.pid0",{ACK:sent.at(-1).request,cid:"device",bounds:{key:"humi",min:30,max:70}});
+ assert.equal((await g).max,70);
+ const b=ctx.OBS_IO.request({mid:"pid0",key:"humi",action:"set_bounds",min:52,max:70});
+ assert.equal(sent.at(-1).min,52);assert.equal(AL.pid0.types.humi,"b");
+ AL.pid0.types.humi="x";
+ EE.emit("ACK.pid0",{ACK:sent.at(-1).request,cid:"device",bounds:{key:"humi",min:52,max:70}});
+ assert.equal((await b).min,52);assert.equal(AL.pid0.value.humi,50);
  const r=ctx.OBS_IO.request({mid:"pid0",key:"pv",action:"override",active:false});
  EE.emit("obs.live.reset");await assert.rejects(r,/Connection changed/);
  assert.equal(handlers.get("ACK.pid0").size,0);

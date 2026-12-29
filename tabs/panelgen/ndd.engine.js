@@ -26,6 +26,10 @@
     .ndd-cell .label{font-size:.7em;color:#afc3dd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .ndd-cell{position:relative}
     .ndd-controls{display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:.8em;margin-top:3px}
+    .ndd-controls.ndd-bounds{display:grid;grid-template-columns: auto minmax(0,1fr) auto minmax(0,1fr);gap:4px}
+    .ndd-bounds input{width:100%;box-sizing:border-box}
+    .ndd-bounds button,.ndd-bounds .ndd-command-status{grid-column:span 2}
+    .ndd-bounds .ndd-command-status{grid-column:1/-1}
     .ndd-controls[hidden]{display:none}
     .ndd-controls input,.ndd-controls select,.ndd-controls button{font:inherit;color:#f3f7ff;background:#172335;border:1px solid #526888;border-radius:4px;padding:3px;min-width:0}
     .ndd-controls input,.ndd-controls select{flex:1;width:60px}
@@ -35,7 +39,7 @@
     .ndd-controls button[data-active="true"]{border-color:#ff9b43;color:#ff9b43}
     .ndd-command-status{flex-basis:100%;font-size:.77em;line-height:1.15;white-space:normal;overflow-wrap:anywhere}
     .ndd-command-status:empty{display:none}
-    .ndd-cell [data-type="s"]{color:#f5dc72}
+    .ndd-cell [data-type="s"],.ndd-cell [data-type="o"]{color:#d0a6ff}
     .ndd-cell [data-type="a"]{color:#ff9b43}
     .ndd-cell [data-type="b"]{color:#81d490}
     .ndd-cell [data-type="x"],.ndd-cell [data-type="e"]{color:#ff7777}
@@ -83,7 +87,7 @@
     return value.toLocaleString(undefined,{minimumFractionDigits:digits,maximumFractionDigits:digits});
   }
   function defaultPanel(mid,key){
-    const d=fresh();d.title=label(mid,key);d.design.width=200;d.design.height=controlMode(mid,key)?120:90;
+    const d=fresh();d.title=label(mid,key);d.design.width=controlMode(mid,key)==="bounds"?300:200;d.design.height=controlMode(mid,key)==="bounds"?165:controlMode(mid,key)?120:90;
     d.items=[{mid,key,role:"primary",precision:2}];return d;
   }
   function validate(doc,save=true){
@@ -101,10 +105,10 @@
   }
   const TYPE_NAMES={d:"Display",s:"Settable",o:"Override available",a:"Override active",b:"In bounds",x:"Out of bounds",e:"Error"};
   function propertyType(mid,key){const t=OBS_LIVE_RTDB.AL[mid]?.types?.[key];return Object.hasOwn(TYPE_NAMES,t)?t:"d";}
-  function controlMode(mid,key){const t=propertyType(mid,key);return t==="s"?"set":t==="o"||t==="a"?"override":null;}
+  function controlMode(mid,key){const t=propertyType(mid,key);return t==="s"?"set":t==="o"||t==="a"?"override":t==="b"||t==="x"?"bounds":null;}
   function editRequest(field,value,active=true){
     const action=controlMode(field?.mid,field?.key);
-    if(!action)throw Error("Reading is not editable.");
+    if(!action||action==="bounds")throw Error("Reading is not editable as a value.");
     const current=reading(field.mid,field.key);
     if(action==="override"&&!active){
       if(propertyType(field.mid,field.key)!=="a")throw Error("Override not active");
@@ -119,11 +123,51 @@
     let desc=descriptor||{title:"",items:[],design:{}};
     let alive=true;
     const controls=new Map();
+    function refreshBounds(host,field,index,current){
+      let c=controls.get(index);
+      if(!c||c.mode!=="bounds"){
+        host.replaceChildren();
+        const min=document.createElement("input"),max=document.createElement("input"),lo=document.createElement("span"),hi=document.createElement("span");
+        const read=document.createElement("button"),apply=document.createElement("button"),status=document.createElement("span");
+        lo.textContent="Min";hi.textContent="Max";
+        for(const [input,name] of [[min,"Minimum"],[max,"Maximum"]]){
+          input.type="number";input.step="any";input.setAttribute("aria-label",name+" "+label(field.mid,field.key));
+        }
+        read.type=apply.type="button";read.textContent="Read bounds";apply.textContent="Set bounds";
+        status.className="ndd-command-status";status.setAttribute("role","status");
+        host.append(lo,min,hi,max,read,apply,status);
+        c={mode:"bounds",min,max,read,apply,status,busy:false,loaded:false,attempted:false};
+        controls.set(index,c);
+        const send=async(set)=>{
+          if(c.busy||!enabled()||typeof onEdit!=="function")return;
+          const request={mid:field.mid,key:field.key,action:set?"set_bounds":"get_bounds"};
+          if(set){
+            request.min=Number(min.value);request.max=Number(max.value);
+            if(!c.loaded||!min.value.trim()||!max.value.trim()||!Number.isFinite(request.min)||!Number.isFinite(request.max)||request.min>request.max){
+              status.textContent="Enter ordered finite limits";return;
+            }
+          }
+          c.busy=true;c.attempted=true;status.textContent="Waiting for ACK";inst.refresh(field.mid);
+          try{
+            const b=await onEdit(request);
+            if(!alive||controls.get(index)!==c)return;
+            if(!Number.isFinite(b?.min)||!Number.isFinite(b?.max)||b.min>b.max)throw Error("Invalid driver bounds");
+            min.value=String(b.min);max.value=String(b.max);c.loaded=true;status.textContent="Confirmed";
+          }catch(e){if(alive&&controls.get(index)===c){c.loaded=false;status.textContent=e.message||String(e);}}
+          finally{c.busy=false;if(alive&&controls.get(index)===c)inst.refresh(field.mid);}
+        };
+        c.send=send;read.onclick=()=>void send(false);apply.onclick=()=>void send(true);
+      }
+      const allowed=typeof onEdit==="function"&&enabled()&&Number.isFinite(current)&&!c.busy;
+      c.read.disabled=!allowed;c.apply.disabled=c.min.disabled=c.max.disabled=!allowed||!c.loaded;
+      if(allowed&&!c.attempted){c.attempted=true;Promise.resolve().then(()=>{if(alive&&controls.get(index)===c)void c.send(false);});}
+    }
     function refreshControl(host,field,index){
       const mode=controlMode(field.mid,field.key),current=reading(field.mid,field.key),boolean=typeof current==="boolean";
       const available=boolean||Number.isFinite(current),active=propertyType(field.mid,field.key)==="a";
       let c=controls.get(index);
-      host.hidden=!mode;
+      host.hidden=!mode;host.classList.toggle("ndd-bounds",mode==="bounds");
+      if(mode==="bounds"){refreshBounds(host,field,index,current);return;}
       if(!mode){host.replaceChildren();controls.delete(index);return;}
       if(!c||c.mode!==mode||c.boolean!==boolean){
         host.replaceChildren();

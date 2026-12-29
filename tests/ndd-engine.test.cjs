@@ -2,10 +2,10 @@ const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const vm=require("node:vm"),fs=require("node:fs"),path=require("node:path");
 const load=()=> {
- const handlers=new Map(),make=()=>({dataset:{},children:[],setAttribute(){},append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;},classList:{add(){},toggle(){},contains(){return false;}},style:{setProperty(){}},querySelectorAll(selector){return selector==="[data-ndd-reading]"?(this.nodes||[]):selector==="[data-ndd-control]"?(this.controls||[]):[];}});
+ const handlers=new Map(),make=()=>({dataset:{},children:[],setAttribute(){},append(...nodes){this.children.push(...nodes);},add(node){this.children.push(node);},replaceChildren(...nodes){this.children=nodes;},classList:{add(){},toggle(){},contains(){return false;}},style:{setProperty(){}},querySelectorAll(selector){return selector==="[data-ndd-reading]"?(this.nodes||[]):selector==="[data-ndd-control]"?(this.controls||[]):[];}});
  const AL={pid0:{dv_local:true,value:{pv:20.5,op:false},units:{pv:"deg C",op:"1"}},energy:{dv_local:true,value:1.234567,unit:"EUR"},series:{dv_local:true,value:{form:"series",count:2}},remote:{dv_local:false,value:123}};
  const EE={on(n,f){if(!handlers.has(n))handlers.set(n,new Set());handlers.get(n).add(f);},off(n,f){handlers.get(n)?.delete(f);},emit(n,v){for(const f of handlers.get(n)||[])f(v);}};
- const context={window:{},OBS_LIVE_RTDB:{AL},IRIS_EE:EE,document:{createElement:make,head:{appendChild(){}}},ResizeObserver:class{observe(){}disconnect(){}}};
+ const context={Option:function(text,value){this.text=text;this.value=value;},window:{},OBS_LIVE_RTDB:{AL},IRIS_EE:EE,document:{createElement:make,head:{appendChild(){}}},ResizeObserver:class{observe(){}disconnect(){}}};
  vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,"../tabs/panelgen/ndd.engine.js"),"utf8"),context);
  return {PG:context.window.NX.NDD,AL,EE,handlers,make};
 };
@@ -94,5 +94,34 @@ test("one override button becomes Release only when the reported type changes",a
  assert.equal(requests[1].active,false);assert.equal(button.textContent,"Release");
  AL.pid0.types.pv="o";AL.pid0.value.pv=20.5;EE.emit("obs.live.metric",{mid:"pid0"});
  finish(true);await new Promise(setImmediate);assert.equal(button.textContent,"Override");assert.equal(input.disabled,false);
+ inst.destroy();
+});
+
+test("bounded controls request authoritative limits and edit only after ACK",async()=>{
+ const {PG,AL,EE,make}=load();AL.pid0.types={pv:"b"};
+ const el=make(),host=make();host.dataset.nddControl="0";el.controls=[host];
+ const requests=[];let finish;
+ const inst=PG.create({element:el,descriptor:PG.defaultPanel("pid0","pv"),onEdit:r=>{requests.push(r);return new Promise(resolve=>{finish=resolve;});}});
+ await Promise.resolve();
+ assert.equal(requests[0].action,"get_bounds");
+ const [,min,,max,read,button,status]=host.children;
+ assert.equal(button.disabled,true);finish({min:15,max:25});await new Promise(setImmediate);
+ assert.equal(min.value,"15");assert.equal(max.value,"25");assert.equal(button.disabled,false);
+ min.value="21";button.onclick();assert.equal(requests[1].action,"set_bounds");assert.equal(requests[1].min,21);
+ assert.equal(AL.pid0.types.pv,"b");
+ AL.pid0.types.pv="x";EE.emit("obs.live.metric",{mid:"pid0"});
+ finish({min:21,max:25});await new Promise(setImmediate);
+ assert.equal(status.textContent,"Confirmed");assert.equal(AL.pid0.value.pv,20.5);
+ inst.destroy();
+});
+test("Boolean values use a two-choice set/override editor",async()=>{
+ const {PG,AL,EE,make}=load();AL.pid0.types={op:"s"};
+ const el=make(),host=make();host.dataset.nddControl="0";el.controls=[host];
+ const requests=[];const inst=PG.create({element:el,descriptor:PG.defaultPanel("pid0","op"),onEdit:async r=>{requests.push(r);}});
+ let [input,button]=host.children;assert.equal(input.children.length,2);assert.equal(button.textContent,"Set");
+ input.value="true";button.onclick();await new Promise(setImmediate);assert.equal(requests[0].value,true);
+ AL.pid0.types.op="o";EE.emit("obs.live.metric",{mid:"pid0"});
+ [input,button]=host.children;assert.equal(button.textContent,"Override");input.value="false";button.onclick();await new Promise(setImmediate);
+ assert.equal(requests[1].active,true);assert.equal(requests[1].value,false);
  inst.destroy();
 });

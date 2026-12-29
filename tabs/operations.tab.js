@@ -18,6 +18,7 @@ devcon.innerHTML = `
     .dc-number-card{position:relative;width:200px;height:90px;flex:none}
     .dc-number-card .ndd-box{width:100%;height:100%}
     .dc-number-card:has(.ndd-controls:not([hidden])){width:270px;height:130px}
+    .dc-number-card:has(.ndd-bounds:not([hidden])){width:300px;height:165px}
     .dc-number-card>button{position:absolute;top:3px;right:3px;padding:0 6px;font-size:12px;line-height:20px;z-index:1}
     .dc-number-card .ndd-title{padding-right:22px}
     .dc-panel { display:flex; flex-direction:column; min-height:0; }
