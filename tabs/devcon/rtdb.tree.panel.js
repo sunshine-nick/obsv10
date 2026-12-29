@@ -14,47 +14,28 @@
       .dc-rtdb-scroll { flex:1; min-height:0; overflow:auto; background:var(--bg);
         border:1px solid var(--border); border-radius:7px; padding:6px;
         font:var(--fs_mono) ui-monospace,Consolas,monospace; }
-      .dc-rtdb-scroll details { margin-left:12px; min-width:0; }
+      .dc-rtdb-scroll details { margin:0; min-width:0; }
       .dc-rtdb-doc { position:relative; min-width:0; }
-      .dc-rtdb-doc > details { margin-left:0; }
       .dc-rtdb-scroll summary { cursor:pointer; white-space:nowrap; }
       .dc-rtdb-scroll summary:hover { color:#ffae72; }
-      .dc-rtdb-children { border-left:1px solid var(--border); margin-left:5px;
-        padding-left:3px; }
-      .dc-rtdb-children.live { display:grid;
-        grid-template-columns:minmax(7ch,1fr) 14ch 7ch; column-gap:5px; }
-      .dc-rtdb-children.live > .dc-rtdb-leaf { display:contents; }
-      .dc-rtdb-children.live > .dc-rtdb-leaf > .dc-rtdb-key { padding-left:12px; }
-      .dc-rtdb-children.live > .dc-rtdb-leaf > .dc-rtdb-value { text-align:right; }
-      .dc-rtdb-leaf { margin-left:17px; white-space:nowrap; }
+      .dc-rtdb-children { border-left:1px solid var(--border); margin-left:5px; padding-left:3px; }
+      .dc-rtdb-leaf, .dc-rtdb-doc.semantic.profile { display:grid;
+        grid-template-columns:13px minmax(max-content,1fr) auto max-content; column-gap:6px;
+        align-items:center; white-space:nowrap; min-width:0; margin:0; }
+      .dc-rtdb-doc.semantic.profile { grid-template-columns:13px minmax(max-content,1fr) max-content; }
       .dc-rtdb-key { color:#ffae72; }
-      .dc-rtdb-value { color:var(--text); font-variant-numeric:tabular-nums; }
-      .dc-rtdb-unit { color:var(--text); margin-left:5px; }
-      .dc-rtdb-children.live .dc-rtdb-unit { margin-left:0; }
+      .dc-rtdb-value { color:var(--text); font-variant-numeric:tabular-nums; text-align:right; }
+      .dc-rtdb-unit { color:var(--text); }
       .dc-rtdb-empty { color:var(--text); }
-      .dc-rtdb-doc.semantic > details > summary { padding-right:0; }
-      .dc-rtdb-doc.semantic > .dc-rtdb-leaf,
-      .dc-rtdb-doc.semantic.profile { padding-left:1.1em; }
-      .dc-rtdb-doc.semantic.profile { display:flex;align-items:center;gap:5px;white-space:nowrap; }
-      .dc-rtdb-doc.semantic.profile > .dc-rtdb-series-check { margin:3px 6px 3px 4px;flex-shrink:0; }
-      .dc-rtdb-doc.semantic .dc-rtdb-children.live { grid-template-columns:minmax(5ch,1fr) minmax(8ch,auto) 5ch; }
-      .dc-rtdb-doc.semantic .dc-rtdb-key { overflow:hidden; text-overflow:ellipsis; }
-      .dc-rtdb-group { margin-left:0 !important; }
-      .dc-rtdb-group > .dc-rtdb-children { margin-left:5px; padding-left:3px; }
-      .dc-rtdb-group > .dc-rtdb-children > .dc-rtdb-doc.semantic > .dc-rtdb-leaf,
-      .dc-rtdb-group > .dc-rtdb-children > .dc-rtdb-doc.semantic.profile { padding-left:0; }
-      .dc-rtdb-doc.semantic.profile { display:grid; grid-template-columns:13px minmax(max-content,1fr) max-content; column-gap:6px; }
-      .dc-rtdb-doc.semantic.profile > .dc-rtdb-series-check { margin:0; }
-      .dc-rtdb-doc.semantic.profile > .dc-rtdb-key { overflow:visible; text-overflow:clip; }
-      .dc-rtdb-doc.semantic > .dc-rtdb-leaf { grid-template-columns:13px minmax(max-content,1fr) auto max-content !important; column-gap:6px !important; }
-      .dc-rtdb-doc.semantic > .dc-rtdb-leaf > input { margin:0 !important; width:13px; height:13px; align-self:center; }
-      .dc-rtdb-doc.semantic > .dc-rtdb-leaf > .dc-rtdb-unit { margin-left:0; }
-      .devcon .dc-rtdb-series-check { width:13px;height:13px;margin:0 6px 0 0;padding:0;vertical-align:middle;accent-color:var(--acc3); }
+      .dc-rtdb-check-slot { display:flex; align-items:center; width:13px; }
+      .devcon .dc-rtdb-series-check { width:13px; height:13px; margin:0; padding:0;
+        vertical-align:middle; accent-color:var(--acc3); }
     </style>
   `;
   const list = host.querySelector('.dc-rtdb-scroll');
   const documents = new Map();
   const groupOpen=new Map();
+  const branchOpen=new Map();
   const groupRows=new Map();
   let copies=new Map();
   const selected=new Set();
@@ -84,36 +65,33 @@
     }
     IRIS_EE.emit('obs.chart.selection');
   }
+  // Every selectable leaf owns one checkbox. Compound BV headings are
+  // disclosure controls only, never chart-selection controls.
+  function leafCheck(node,mid,key,keys,chosen){
+    const enabled=keys.includes(key),checked=chosen.has(key);
+    if(!node.chartCheck){
+      const check=document.createElement('input');check.type='checkbox';check.className='dc-rtdb-series-check';
+      check.setAttribute('aria-label','Plot '+mid+(key==='value'?'':'.'+key));
+      check.onclick=e=>e.stopPropagation();
+      check.onchange=()=>{
+        const next=new Set(selectedKeys(mid));
+        if(check.checked)next.add(key);else next.delete(key);
+        updateSelection(mid,[...next]);
+      };
+      node.slot.append(check);node.chartCheck=check;
+    }
+    node.chartCheck.checked=checked;
+    node.chartCheck.disabled=!enabled&&!checked;
+  }
   function refreshChecks(node){
     const mid=node.owner.mid,keys=numericKeys(mid),chosen=selectedKeys(mid);
-    const count=keys.filter(k=>chosen.has(k)).length;
-    if(node.chartCheck){
-      node.chartCheck.checked=keys.length>0&&count===keys.length;
-      node.chartCheck.indeterminate=count>0&&count<keys.length;
-      node.chartCheck.disabled=!keys.length;
-      node.chartCheck.hidden=isProfile(mid);
-    }
     if(isProfile(mid)&&selected.has(mid)){
       selected.delete(mid);delete OBS_LIVE_RTDB.AL[mid].view_chart_keys;
       IRIS_EE.emit('obs.chart.selection');
     }
-    if(!node.branch)return;
+    if(!node.branch){leafCheck(node,mid,'value',keys,chosen);return;}
     for(const [key,child] of node.items){
-      if(child.branch)continue;
-      if(keys.includes(key)){
-        if(!child.chartCheck){
-          const check=document.createElement('input');check.type='checkbox';check.className='dc-rtdb-series-check';
-          check.setAttribute('aria-label','Plot '+mid+'.'+key);
-          check.onclick=e=>e.stopPropagation();
-          check.onchange=()=>{
-            const next=new Set(selectedKeys(mid));
-            if(check.checked)next.add(key);else next.delete(key);
-            updateSelection(mid,[...next]);
-          };
-          child.el.querySelector('.dc-rtdb-key').prepend(check);child.chartCheck=check;
-        }
-        child.chartCheck.checked=chosen.has(key);
-      }else if(child.chartCheck){child.chartCheck.remove();child.chartCheck=null;}
+      if(!child.branch)leafCheck(child,mid,key,keys,chosen);
     }
   }
   const isBranch = value => value !== null && typeof value === 'object';
@@ -168,7 +146,9 @@
       const unit = document.createElement('span');
       unit.className = 'dc-rtdb-unit';
       unit.textContent = unitText(value, node);
-      line.append(label, text, unit);
+      const slot=document.createElement('span');slot.className='dc-rtdb-check-slot';
+      line.append(slot, label, text, unit);
+      node.slot=slot;
       node.el = line;
       node.text = text;
       node.unit = unit;
@@ -178,7 +158,7 @@
 
   function setSize(node, value) {
     node.size.textContent = ' ' + (Array.isArray(value) ? '[' + value.length + ']' :
-      '{' + visibleKeys(node).length + '}');
+      '(' + visibleKeys(node).length + ')');
   }
 
   // Reconcile only descendants that are already visible. A closed branch
@@ -213,7 +193,7 @@
       }
       if (child.el.parentNode !== node.children) node.children.appendChild(child.el);
     }
-    if(node.owner?.semantic&&node.chartCheck)refreshChecks(node);
+    if(node.root)refreshChecks(node);
   }
 
   function updateSeriesRow(entry,doc){
@@ -237,18 +217,14 @@
       const entry={series:true,row,summary,check};registry.set(mid,entry);updateSeriesRow(entry,doc);
       list.querySelector('.dc-rtdb-empty-message')?.remove();return;
     }
-    const check=document.createElement('input');check.type='checkbox';
-    check.setAttribute('aria-label','Plot all '+mid+' series');
-    check.onchange=()=>updateSelection(mid,check.checked?numericKeys(mid):[]);
     const read=()=>OBS_LIVE_RTDB.AL[mid]?.value;
-    const owner={get units(){return OBS_LIVE_RTDB.AL[mid]?.units;},get unit(){return OBS_RTDB_CONTEXT.unitFor(mid,OBS_LIVE_RTDB.AL[mid]?.unit);},view_units:true,semantic:true,mid};
-    const node=makeNode(mid,read,owner);
-    node.chartCheck=check;
-    const header=node.branch?node.el.querySelector('summary'):node.el;
-    header.prepend(check);check.style.marginRight='6px';
-    check.onclick=e=>e.stopPropagation();
-    if(node.branch){node.children.classList.add('live');node.el.open=!isProfile(mid);refreshOpen(node);}
-    else{node.el.style.marginLeft='0';node.el.style.display='grid';node.el.style.gridTemplateColumns='auto minmax(7ch,1fr) auto 5ch';node.el.style.gap='5px';}
+    const owner={get units(){return OBS_LIVE_RTDB.AL[mid]?.units;},get unit(){return OBS_RTDB_CONTEXT.unitFor(mid,OBS_LIVE_RTDB.AL[mid]?.unit);},semantic:true,mid};
+    const node=makeNode(mid,read,owner);node.root=true;
+    if(node.branch){
+      node.el.open=branchOpen.get(mid)??false;
+      node.el.addEventListener('toggle',()=>branchOpen.set(mid,node.el.open));
+      if(node.el.open)refreshOpen(node);
+    }
     row.append(node.el);parent.append(row);
     registry.set(mid,{semantic:true,node,row});refreshChecks(node);list.querySelector('.dc-rtdb-empty-message')?.remove();return;
   }
@@ -287,10 +263,11 @@
       list.appendChild(empty);
     }
   }
-  host.querySelector('.dc-rtdb-redraw').addEventListener('click', redrawTree);
+  function collapseAndRedraw(){groupOpen.clear();branchOpen.clear();redrawTree();}
+  host.querySelector('.dc-rtdb-redraw').addEventListener('click', collapseAndRedraw);
   redrawTree();
 
-  IRIS_EE.on('obs.live.reset',()=>{selected.clear();redrawTree();IRIS_EE.emit('obs.chart.selection');});
+  IRIS_EE.on('obs.live.reset',()=>{selected.clear();collapseAndRedraw();IRIS_EE.emit('obs.chart.selection');});
   IRIS_EE.on('obs.live.groups',redrawTree);
   IRIS_EE.on('obs.live.metric',metric=>{
     const mid=metric.mid;
@@ -307,7 +284,7 @@
     if(node.series){updateSeriesRow(node,doc);continue;}
     if(node.semantic){
       const n=node.node,v=n.read();
-      if(n.branch!==isBranch(v)){redrawTree();return;}
+      if(n.branch!==isBranch(v)){branchOpen.delete(mid);redrawTree();return;}
       if(n.branch){setSize(n,v);if(n.el.open)refreshOpen(n);}
       else{n.text.textContent=valueText(v,n);n.unit.textContent=unitText(v,n);}
       refreshChecks(n);
