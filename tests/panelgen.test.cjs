@@ -62,7 +62,7 @@ test("V9 panel renderer, Operations selection, PG save/open and FRB reuse",async
  assert.match(await page.locator(".dc-number-card").innerText(),/20\.50.*deg C/s);
  await page.evaluate(()=>{OBS_LIVE_RTDB.AL.pid0.value.pv=21.25;IRIS_EE.emit("obs.live.metric",{mid:"pid0"});});
  assert.match(await page.locator(".dc-number-card").innerText(),/21\.25/);
- await page.locator(".dc-number-card input").fill("23");
+ await page.locator(".dc-number-card .ndd-controls input").fill("23");
  await page.locator(".dc-number-card").getByRole("button",{name:"Override",exact:true}).click();
  assert.match(await page.locator(".dc-number-card [data-ndd-reading]").innerText(),/21\.25/);
  assert.equal(await page.evaluate(()=>requests[0].value),23);
@@ -70,13 +70,19 @@ test("V9 panel renderer, Operations selection, PG save/open and FRB reuse",async
  assert.equal(await page.locator(".dc-number-card [data-ndd-reading]").getAttribute("data-type"),"a");
  const release=page.locator(".dc-number-card").getByRole("button",{name:"Release",exact:true});
  await release.waitFor();assert.equal(await page.locator(".dc-number-card .ndd-controls button").count(),1);
- assert(await page.locator(".dc-number-card input").isDisabled());
+ assert(await page.locator(".dc-number-card .ndd-controls input").isDisabled());
  await release.click();assert.equal(await page.evaluate(()=>requests[1].active),false);
  await page.evaluate(()=>confirmIO());
  assert.equal(await page.locator(".dc-number-card [data-ndd-reading]").getAttribute("data-type"),"o");
  await page.locator(".dc-number-card>button").click();
  assert.equal(await page.locator(".dc-number-card").count(),0);
  assert.equal(await pv.locator(".dc-rtdb-series-check").isChecked(),true);
+ const sp=page.locator("#operations .dc-rtdb-leaf").filter({hasText:"sp:"});
+ await sp.locator(".dc-rtdb-value").click();
+ assert(await page.locator(".dc-number-card .ndd-reading-input").isVisible());
+ assert.equal(await page.locator(".dc-number-card .ndd-controls input").count(),0);
+ await page.locator(".dc-number-card>button").click();
+
  const pg=page.locator("#panelgen");
  await pg.getByText("Name",{exact:true}).locator("..").locator("input").fill("thermostat");
  await pg.getByText("Title",{exact:true}).locator("..").locator("input").fill("Thermostat");

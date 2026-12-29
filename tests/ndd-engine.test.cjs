@@ -2,7 +2,7 @@ const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const vm=require("node:vm"),fs=require("node:fs"),path=require("node:path");
 const load=()=> {
- const handlers=new Map(),make=()=>({dataset:{},children:[],setAttribute(){},removeAttribute(){},append(...nodes){this.children.push(...nodes);},add(node){this.children.push(node);},replaceChildren(...nodes){this.children=nodes;},classList:{add(){},toggle(){},contains(){return false;}},style:{setProperty(){}},querySelectorAll(selector){return selector==="[data-ndd-reading]"?(this.nodes||[]):selector==="[data-ndd-control]"?(this.controls||[]):[];}});
+ const handlers=new Map(),make=()=>({dataset:{},children:[],setAttribute(){},removeAttribute(){},append(...nodes){this.children.push(...nodes);},add(node){this.children.push(node);},replaceChildren(...nodes){this.children=nodes;},classList:{add(){},toggle(){},contains(){return false;}},style:{setProperty(){}},querySelectorAll(selector){return selector==="[data-ndd-reading]"?(this.nodes||[]):selector==="[data-ndd-control]"?(this.controls||[]):selector==="[data-ndd-input]"?(this.editors||[]):[];}});
  const AL={pid0:{dv_local:true,value:{pv:20.5,op:false},units:{pv:"deg C",op:"1"}},energy:{dv_local:true,value:1.234567,unit:"EUR"},series:{dv_local:true,value:{form:"series",count:2}},remote:{dv_local:false,value:123}};
  const EE={on(n,f){if(!handlers.has(n))handlers.set(n,new Set());handlers.get(n).add(f);},off(n,f){handlers.get(n)?.delete(f);},emit(n,v){for(const f of handlers.get(n)||[])f(v);}};
  const context={Option:function(text,value){this.text=text;this.value=value;},window:{},OBS_LIVE_RTDB:{AL},IRIS_EE:EE,document:{createElement:make,head:{appendChild(){}}},ResizeObserver:class{observe(){}disconnect(){}}};
@@ -144,5 +144,21 @@ test("Operations bounds editor starts collapsed, requests on expansion, and keep
  AL.pid0.value.pv=26;AL.pid0.types.pv="x";EE.emit("obs.live.metric",{mid:"pid0"});
  assert.equal(el.nodes[0].textContent,"26.00");assert.equal(el.nodes[0].dataset.type,"x");assert.equal(requests.length,1);
  shown=true;inst.refresh("pid0");await new Promise(setImmediate);assert.equal(requests.length,2);
+ inst.destroy();
+});
+
+test("numeric Set uses the main reading editor only and displays driver truth while pending",async()=>{
+ const {PG,AL,EE,make}=load();AL.pid0.types={pv:"s"};
+ const el=make(),host=make(),editor=make(),reading=make();host.dataset.nddControl="0";el.controls=[host];
+ editor.dataset.nddInput="0";el.editors=[editor];reading.dataset.nddReading="0";el.nodes=[reading];
+ let finish;const requests=[];
+ const inst=PG.create({element:el,descriptor:PG.defaultPanel("pid0","pv"),onEdit:r=>{requests.push(r);return new Promise(resolve=>{finish=resolve;});}});
+ assert.equal(host.children.length,2);const [button,status]=host.children;
+ assert.equal(editor.value,"20.50");assert.equal(reading.hidden,true);assert.equal(editor.hidden,false);
+ editor.value="21.75";editor.oninput();assert.equal(status.textContent,"Draft");assert.equal(AL.pid0.value.pv,20.5);
+ button.onclick();assert.equal(requests[0].value,21.75);assert.equal(editor.hidden,true);assert.equal(reading.hidden,false);assert.equal(reading.textContent,"20.50");
+ AL.pid0.value.pv=21.75;EE.emit("obs.live.metric",{mid:"pid0"});assert.equal(reading.textContent,"21.75");
+ finish(true);await new Promise(setImmediate);assert.equal(editor.hidden,false);assert.equal(editor.value,"21.75");assert.equal(status.textContent,"Confirmed");
+ editor.value="30";editor.oninput();editor.onkeydown({key:"Escape",preventDefault(){}});assert.equal(editor.value,"21.75");
  inst.destroy();
 });

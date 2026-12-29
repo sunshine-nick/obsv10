@@ -53,6 +53,13 @@
     .ndd-cell .reading{font-size:var(--primary-size,2.1em);line-height:1.1;white-space:nowrap;
       overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
     .ndd-cell.secondary .reading{font-size:var(--secondary-size,1.12em)}
+    .ndd-box .ndd-reading-input{box-sizing:border-box;font:inherit;line-height:inherit;color:#c060ff;background:transparent;
+      border:1px solid transparent;border-radius:4px;padding:0;max-width:76%;min-width:0;vertical-align:baseline;appearance:auto;color-scheme:dark;font-variant-numeric:tabular-nums}
+    .ndd-box .ndd-reading-input:focus,.ndd-box .ndd-reading-input[data-draft="true"]{outline:none;border-bottom-color:#c060ff}
+    .ndd-box .ndd-reading-input[data-draft="true"]{color:#fff}
+    .ndd-box .ndd-reading-input::-webkit-inner-spin-button{opacity:1}
+    .ndd-box .ndd-reading-input[hidden]{display:none}
+
     .ndd-unit:empty{display:none}
     .ndd-unit{font-size:.43em;color:#b9c9df;margin-left:.15em}
     .ndd-empty{display:grid;place-items:center;flex:1;color:#a9bad3;text-align:center}
@@ -202,6 +209,10 @@
       const mode=controlMode(field.mid,field.key),current=reading(field.mid,field.key),boolean=typeof current==="boolean";
       const available=boolean||Number.isFinite(current),active=propertyType(field.mid,field.key)==="a";
       let c=controls.get(index);
+      const inline=mode==="set"&&!boolean;
+      const main=[...element.querySelectorAll("[data-ndd-reading]")].find(n=>Number(n.dataset.nddReading)===index);
+      const mainInput=[...element.querySelectorAll("[data-ndd-input]")].find(n=>Number(n.dataset.nddInput)===index);
+      if(!inline){if(main)main.hidden=false;if(mainInput){mainInput.hidden=true;mainInput.disabled=true;}}
       host.hidden=!mode;host.classList.toggle("ndd-bounds",mode==="bounds");
       host.classList.toggle("ndd-boolean-controls",!!mode&&mode!=="bounds"&&boolean);
       if(mode==="bounds"){
@@ -217,34 +228,46 @@
       if(boolean){refreshBoolean(host,field,index,mode,current,active);return;}
       if(!c||c.mode!==mode||c.boolean!==boolean){
         host.replaceChildren();
-        const input=document.createElement("input");
+        const input=inline?mainInput:document.createElement("input");
+        if(!input)return;
         input.type="number";input.step=field.precision===null?"any":String(10**-(field.precision??2));
         input.setAttribute("aria-label","Requested "+label(field.mid,field.key));
         const apply=document.createElement("button"),status=document.createElement("span");
         apply.type="button";status.className="ndd-command-status";status.setAttribute("role","status");
-        host.append(input,apply,status);
+        if(inline)host.append(apply,status);else host.append(input,apply,status);
         c={mode,boolean,input,apply,status,busy:false,dirty:false};
         controls.set(index,c);
-        input.oninput=()=>{c.dirty=true;c.status.textContent="";};
+        const size=()=>{if(inline)input.style.width=Math.max(4,Math.min(20,input.value.length+2))+"ch";};
+        input.oninput=()=>{c.dirty=true;c.status.textContent=inline?"Draft":"";if(inline)input.dataset.draft="true";size();};
         const send=async(enableOverride)=>{
           if(c.busy||!enabled()||typeof onEdit!=="function")return;
           if(enableOverride&&(!input.value.trim()||!Number.isFinite(Number(input.value)))){status.textContent="Enter a valid number";return;}
           try{
-            const request=editRequest(field,Number(input.value),enableOverride);
+            const request=editRequest(field,inline&&!c.dirty?reading(field.mid,field.key):Number(input.value),enableOverride);
             c.busy=true;status.textContent="Waiting for ACK";inst.refresh(field.mid);
             await onEdit(request);
             if(!alive||controls.get(index)!==c)return;
             c.dirty=false;status.textContent="Confirmed";
-          }catch(e){if(alive&&controls.get(index)===c)status.textContent=e.message||String(e);}
+          }catch(e){if(alive&&controls.get(index)===c){if(inline)c.dirty=false;status.textContent=e.message||String(e);}}
           finally{c.busy=false;if(alive&&controls.get(index)===c)inst.refresh(field.mid);}
         };
         apply.onclick=()=>void send(propertyType(field.mid,field.key)!=="a");
-        input.onkeydown=e=>{if(e.key==="Enter"&&!input.disabled){e.preventDefault();void send(true);}};
+        input.onkeydown=e=>{
+          if(e.key==="Enter"&&!input.disabled){e.preventDefault();void send(true);}
+          else if(inline&&e.key==="Escape"&&!input.disabled){e.preventDefault();c.dirty=false;status.textContent="";inst.refresh(field.mid);}
+        };
       }
       if(active){c.dirty=false;c.input.value=available?String(current):"";}
-      else if(!c.dirty&&!c.busy&&document.activeElement!==c.input)c.input.value=available?String(current):"";
+      else if(!c.dirty&&!c.busy&&(inline||document.activeElement!==c.input)){
+        const value=available?(inline&&field.precision!==null?current.toFixed(field.precision??2):String(current)):"";
+        if(c.input.value!==value)c.input.value=value;
+      }
       const allowed=typeof onEdit==="function"&&enabled()&&!c.busy;
       c.input.disabled=!allowed||!available||active;
+      if(inline){
+        c.input.hidden=c.input.disabled; if(main)main.hidden=!c.input.hidden;
+        c.input.dataset.draft=String(c.dirty);c.input.style.width=Math.max(4,Math.min(20,c.input.value.length+2))+"ch";
+      }
       c.apply.disabled=!allowed||(!available&&!active);
       c.apply.textContent=mode==="set"?"Set":active?"Release":"Override";
       c.apply.dataset.active=String(active);
@@ -302,6 +325,7 @@
           const units=desc.design?.showUnits===false?"":unit(item.mid,item.key);
           return '<div class="ndd-cell'+(secondary?' secondary':'')+'">'+(items.length===1&&desc.title===label(item.mid,item.key)?'':'<div class="label">'+esc(label(item.mid,item.key))+'</div>')+
             '<div class="reading"><span data-ndd-reading="'+item.n+'"></span>'+
+            '<input class="ndd-reading-input" type="number" data-ndd-input="'+item.n+'" hidden disabled>'+
             '<span class="ndd-unit">'+esc(units)+'</span>'+'</div>'+
             '<div class="ndd-controls" data-ndd-control="'+item.n+'" hidden></div>'+'</div>';
         };
