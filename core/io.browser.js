@@ -15,8 +15,9 @@ function request(spec){
  if(OBS_WS.state().state!=="connected")return Promise.reject(Error("Not connected"));
  const key=JSON.stringify([cid,spec.mid,spec.key]);
  if(pending.has(key))return Promise.reject(Error("A request for this property is already pending"));
- return new Promise((resolve,reject)=>{
-  const event="ACK."+spec.mid;
+ const read=spec.action==="get_bounds";
+ const result=new Promise((resolve,reject)=>{
+  const event=read?"obs.ws.event":"ACK."+spec.mid;
   let timer;
   function finish(error,result=true){
    if(!pending.has(key))return;
@@ -24,14 +25,17 @@ function request(spec){
    if(error)reject(Error(error));else resolve(result);
   }
   function ack(a){
+   if(read){
+    const b=a?.kind==="message"?a.message:null;
+    if(b?.event!=="bounds.reply"||b.request!==id||b.cid!==cid||b.mid!==spec.mid||b.key!==spec.key)return;
+    finish(CORE_UNITS.validBounds(b)?null:"Invalid driver bounds",{min:b.min,max:b.max});return;
+   }
    if(a?.ACK!==id||a.cid!==cid)return;
    const d=OBS_LIVE_RTDB.AL[spec.mid],v=d?.value;
    const value=v!==null&&typeof v==="object"?v[spec.key]:v;
    const t=d?.types?.[spec.key]||"d";
-   if(spec.action==="get_bounds"||spec.action==="set_bounds"){
-    const b=a.bounds,valid=d?.cid===cid&&(t==="b"||t==="x")&&b?.key===spec.key&&CORE_UNITS.validBounds(b);
-    const matches=spec.action==="get_bounds"||(b?.min===spec.min&&b?.max===spec.max);
-    finish(!valid?"ACK missing valid bounds":!matches?"Acknowledged; bounds differ":null,valid?{min:b.min,max:b.max}:null);return;
+   if(spec.action==="set_bounds"){
+    finish(d?.cid===cid&&(t==="b"||t==="x")?null:"Acknowledged; current state differs");return;
    }
    const confirmed=d?.cid===cid&&(spec.action==="set"?t==="s"&&value===spec.value:
      spec.active?t==="a"&&value===spec.value:t==="o");
@@ -39,8 +43,13 @@ function request(spec){
   }
   pending.set(key,finish);
   EE.on(event,ack);
-  timer=setTimeout(()=>finish("No driver acknowledgement"),70000);
+  timer=setTimeout(()=>finish(read?"No bounds reply":"No driver acknowledgement"),read?10000:70000);
   try{if(!OBS_WS.send(JSON.stringify(m)))finish("Send failed");}catch(e){finish(String(e.message||e));}
+ });
+ if(spec.action!=="set_bounds")return result;
+ return result.then(()=>request({mid:spec.mid,key:spec.key,action:"get_bounds"})).then(b=>{
+  if(b.min!==spec.min||b.max!==spec.max)throw Error("Acknowledged; bounds differ");
+  return b;
  });
 }
 EE.on("obs.live.reset",()=>{for(const finish of [...pending.values()])finish("Connection changed");});
