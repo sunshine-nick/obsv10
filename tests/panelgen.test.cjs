@@ -42,12 +42,9 @@ test("V9 panel renderer, Operations selection, PG save/open and FRB reuse",async
  const pg=page.locator("#panelgen");
  await pg.getByText("Name",{exact:true}).locator("..").locator("input").fill("thermostat");
  await pg.getByText("Title",{exact:true}).locator("..").locator("input").fill("Thermostat");
- await pg.getByText("+ Reading",{exact:true}).click();
- await pg.locator("fieldset").first().locator("select").nth(0).selectOption("pid0");
- await pg.locator("fieldset").first().locator("select").nth(1).selectOption("pv");
- await pg.getByText("+ Reading",{exact:true}).click();
- await pg.locator("fieldset").nth(1).locator("select").nth(0).selectOption("pid0");
- await pg.locator("fieldset").nth(1).locator("select").nth(1).selectOption("op");
+ const add=pg.getByRole("combobox",{name:"Add RTDB BV.property"});
+ await add.selectOption(JSON.stringify(["pid0","pv"]));
+ await add.selectOption(JSON.stringify(["pid0","op"]));
  await pg.getByText("Save panel",{exact:true}).click();
  await page.waitForFunction(()=>!!docs["/frb/ndd/thermostat"]);
  assert.equal(await page.evaluate(()=>docs["/frb/ndd/thermostat"].items.length),2);

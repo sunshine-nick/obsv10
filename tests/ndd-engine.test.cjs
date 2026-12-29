@@ -28,3 +28,15 @@ test("shared renderer reacts to metric events and reset, and removes handlers on
  delete AL.pid0;EE.emit("obs.live.reset");assert.equal(el.nodes[0].textContent,"—");
  inst.destroy();assert.equal(handlers.get("obs.live.metric").size,0);assert.equal(handlers.get("obs.live.reset").size,0);
 });
+
+test("BV.property options follow the live inventory, including recovery after an offline device",()=>{
+ const {PG,AL}=load();
+ assert.equal(PG.bindings().map(b=>b.label).join(","),"energy,pid0.pv,pid0.op");
+ delete AL.pid0;assert.equal(PG.bindings().map(b=>b.label).join(","),"energy");
+ delete AL.energy;assert.equal(PG.bindings().length,0);
+ AL["room.pid0"]={dv_local:true,value:{op:false,pv:20},units:{pv:"deg C"}};
+ const options=PG.bindings();
+ assert.equal(options[0].label,"room.pid0.op");
+ assert.equal(options[0].id,JSON.stringify(["room.pid0","op"]));
+ assert.equal(PG.reading(options[0].mid,options[0].key),false);
+});

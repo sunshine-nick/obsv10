@@ -10,6 +10,7 @@ root.innerHTML=`<style>
 .pg input,.pg select,.pg button{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:5px;min-width:0}
 .pg button{cursor:pointer;background:var(--acc)}
 .pg details{margin:8px 0;border-top:1px solid var(--border);padding-top:6px}.pg summary{cursor:pointer;color:#ffae72}
+.pg .pg-binding{display:block;width:100%;margin:5px 0}.pg .pg-binding-status{display:block;font-size:.85em;margin:4px 0;color:var(--text2,var(--text))}
 .pg fieldset{border:1px solid var(--border);border-radius:5px;margin:6px 0;min-width:0}
 .pg [data-preview]{max-width:100%;box-sizing:border-box}
 .pg [data-status]{display:block;margin:8px 0}
@@ -18,7 +19,7 @@ root.innerHTML=`<style>
 const q=s=>root.querySelector(s),form=q("[data-form]"),host=q("[data-preview]"),status=s=>q("[data-status]").textContent=s;
 let doc=PG.fresh(),ref="",turn=0,instance=PG.create({element:host,descriptor:doc});
 const scope=()=>{const t=CORE_CONNECTION.primary();return t?JSON.stringify([t.cid,t.url]):"";};
-let server=scope();
+let server=scope(),syncBindings=()=>{};
 const copy=v=>JSON.parse(JSON.stringify(v));
 const slug=s=>String(s||"").trim().replace(/[^a-zA-Z0-9_.-]/g,"_");
 function preview(){host.style.width=doc.design.width+"px";host.style.height=doc.design.height+"px";instance.update(doc);instance.resize();}
@@ -36,24 +37,51 @@ function button(parent,label,fn){const b=document.createElement("button");b.type
 function render(){
  form.replaceChildren();const d=doc.design={...PG.fresh().design,...doc.design};
  const basics=section("Panel",true);field(basics,"Name",doc.name,v=>doc.name=v);field(basics,"Title",doc.title,v=>doc.title=v);
- const fields=section("Readings",true),rows=document.createElement("div");fields.append(rows);
+ const fields=section("Readings",true),addSelect=document.createElement("select"),hint=document.createElement("small"),rows=document.createElement("div");
+ addSelect.className="pg-binding";addSelect.setAttribute("aria-label","Add RTDB BV.property");
+ hint.className="pg-binding-status";fields.append(addSelect,hint,rows);
+ const pair=f=>f.mid&&f.key?JSON.stringify([f.mid,f.key]):"";
+ let signature="";
+ function fillSelect(select,current,available,placeholder){
+  const wanted=available.filter(b=>!doc.items.some(f=>pair(f)===b.id&&b.id!==current));
+  const options=[new Option(placeholder,""),...wanted.map(b=>new Option(b.label,b.id))];
+  if(current&&!wanted.some(b=>b.id===current)){
+   const [mid,key]=JSON.parse(current);options.push(new Option(PG.label(mid,key)+" (not live)",current));
+  }
+  select.replaceChildren(...options);select.value=current;
+  select.disabled=!current&&!wanted.length;
+ }
+ function sync(force=false){
+  const available=PG.bindings(),next=JSON.stringify(available.map(b=>b.id));
+  if(!force&&next===signature)return;
+  signature=next;
+  fillSelect(addSelect,"",available,"+ Add RTDB BV.property…");
+  hint.textContent=!available.length?"Waiting for numeric or Boolean properties in the OBS live RTDB.":addSelect.disabled?"All available properties are assigned.":available.length+" live RTDB properties";
+  for(const select of rows.querySelectorAll("select[data-binding-index]")){
+   fillSelect(select,pair(doc.items[Number(select.dataset.bindingIndex)]),available,"Choose BV.property");
+  }
+ }
+ syncBindings=()=>sync();
  function renderFields(){
   rows.replaceChildren();
   doc.items.forEach((f,i)=>{
    const box=document.createElement("fieldset");rows.append(box);
-   const midOptions=()=>[...new Set(["",f.mid,...Object.keys(OBS_LIVE_RTDB.AL).filter(mid=>PG.keys(mid).length).sort()])].map(mid=>[mid,mid||"Choose BV"]);
-   const mid=field(box,"BV",f.mid,v=>{f.mid=v;f.key="";renderFields();},"select",{options:midOptions()});
-   mid.onfocus=()=>{const value=mid.value;mid.replaceChildren(...midOptions().map(([v,t])=>new Option(t,v)));mid.value=value;};
-   const propertyOptions=()=>[...new Set(["",f.key,...PG.keys(f.mid)])].map(k=>[k,k||"Choose property"]);
-   const property=field(box,"Property",f.key,v=>f.key=v,"select",{options:propertyOptions()});
-   property.onfocus=()=>{const value=property.value;property.replaceChildren(...propertyOptions().map(([v,t])=>new Option(t,v)));property.value=value;};
+   const reading=field(box,"BV.property",pair(f),v=>{if(v){[f.mid,f.key]=JSON.parse(v);}else{f.mid="";f.key="";}sync(true);},"select");
+   reading.dataset.bindingIndex=String(i);
    field(box,"Role",f.role,v=>{f.role=v;arrange();},"select",{options:[["primary","Primary"],["secondary","Secondary"]]});
    const actions=document.createElement("div");actions.className="pg-toolbar";box.append(actions);
    for(const [caption,delta] of [["Move up",-1],["Move down",1]])button(actions,caption,()=>{[doc.items[i],doc.items[i+delta]]=[doc.items[i+delta],doc.items[i]];renderFields();preview();}).disabled=i+delta<0||i+delta>=doc.items.length;
    button(actions,"Remove",()=>{doc.items.splice(i,1);renderFields();arrange();preview();});
   });
+  sync(true);
  }
- button(fields,"+ Reading",()=>{const first=!doc.items.length;doc.items.push({mid:"",key:"",role:first?"primary":"secondary"});if(first&&d.primaryLayout==="single")d.height=78;else if(d.height<160)d.height=240;height.value=d.height;renderFields();arrange();preview();});
+ addSelect.onchange=()=>{
+  if(!addSelect.value)return;
+  const [mid,key]=JSON.parse(addSelect.value),first=!doc.items.length;
+  doc.items.push({mid,key,role:first?"primary":"secondary"});
+  if(first&&d.primaryLayout==="single")d.height=78;else if(d.height<160)d.height=240;
+  height.value=d.height;renderFields();arrange();preview();
+ };
  const layout=section("Layout"),num=(p,n,k,min,max,step=1)=>field(p,n,d[k],v=>d[k]=v,"number",{min,max,step});
  const width=num(layout,"Width","width",140,10000),height=num(layout,"Height","height",65,10000);
  field(layout,"Show units",d.showUnits,v=>d.showUnits=v,"checkbox");
@@ -84,6 +112,10 @@ q("[data-new]").onclick=()=>{turn++;doc=PG.fresh();ref="";render();status("");};
 q("[data-open]").onclick=()=>void run(async()=>{const id=q("[data-list]").value;if(!id)throw Error("Choose a panel");const s=scope(),n=++turn,p=await db.get(id);if(s!==scope()||n!==turn)return;PG.validate(p);doc=copy(p);ref=id;render();status("Opened "+doc.name);});
 q("[data-save]").onclick=()=>void run(async()=>{PG.validate(doc);const id=PG.prefix+slug(doc.name);if(id===PG.prefix)throw Error("Enter a panel name");const s=scope(),n=turn,p={...copy(doc),_id:id,name:slug(doc.name),ts:Date.now()};if(id!==ref&&await optional(id))throw Error("That name already exists; open it to edit.");if(s!==scope()||n!==turn)return;await db.put(id,p);if(s!==scope()||n!==turn)return;doc=p;ref=id;render();await lists();q("[data-list]").value=id;status("Saved "+p.name);IRIS_EE.emit("obs.panel.saved",{id});});
 CORE_CONNECTION.subscribe(()=>{const s=scope();if(s===server)return;server=s;turn++;ref="";q("[data-list]").replaceChildren(new Option("Named panel…",""));if(root.classList.contains("active"))void lists().catch(e=>status(e.message));});
-root.onactivate=()=>void lists().catch(e=>status(e.message));
+// Do not rebuild controls on every sample: refresh options only when the
+// inventory changes, including when metrics arrive after the tab is constructed.
+IRIS_EE.on("obs.live.metric",()=>syncBindings());
+IRIS_EE.on("obs.live.reset",()=>syncBindings());
+root.onactivate=()=>{syncBindings();void lists().catch(e=>status(e.message));};
 render();
 })();

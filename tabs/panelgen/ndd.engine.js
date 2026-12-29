@@ -51,6 +51,13 @@
     return Number.isFinite(v)||typeof v==="boolean"||v===null?["value"]:[];
   }
   function label(mid,key){return key==="value"?mid:mid+"."+key;}
+  // The selector uses the very same live RTDB as Operations. The serialized
+  // pair is an option identifier, not a dot-split string (BV names may contain dots).
+  function bindings(){
+    return Object.keys(OBS_LIVE_RTDB.AL).sort().flatMap(mid=>keys(mid).map(key=>({
+      mid,key,id:JSON.stringify([mid,key]),label:label(mid,key)
+    })));
+  }
   function formatted(mid,key){
     const value=reading(mid,key);
     if(typeof value==="boolean")return value?"true":"false";
@@ -155,6 +162,6 @@
     catch(error){inst.destroy();throw error;}
     return inst;
   }
-  NX.NDD={create,fresh,defaultPanel,validate,keys,reading,unit,formatted,label,prefix:"/frb/ndd/"};
+  NX.NDD={create,fresh,defaultPanel,validate,keys,bindings,reading,unit,formatted,label,prefix:"/frb/ndd/"};
 })();
 
