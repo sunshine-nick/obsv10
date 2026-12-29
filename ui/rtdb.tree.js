@@ -29,9 +29,9 @@
       .dc-rtdb-value { color:var(--text); font-variant-numeric:tabular-nums; text-align:right; }
       .dc-rtdb-value[data-panel]{cursor:pointer}
       .dc-rtdb-value[data-panel]:focus-visible{text-decoration:underline;outline:none}
-      .dc-rtdb-value[data-type="s"],.dc-rtdb-value[data-type="o"],.dc-rtdb-value[data-type="b"]{color:#d0a6ff}
-      .dc-rtdb-value[data-type="a"]{color:#ff9b43}
-      .dc-rtdb-value[data-type="x"],.dc-rtdb-value[data-type="e"]{color:#ff7777}
+      .dc-rtdb-value[data-type="s"],.dc-rtdb-value[data-type="o"],.dc-rtdb-value[data-type="b"]{color:#c060ff}
+      .dc-rtdb-value[data-type="a"]{color:#ff8c00}
+      .dc-rtdb-value[data-type="x"],.dc-rtdb-value[data-type="e"]{color:#ff3030}
       .dc-rtdb-unit { color:var(--text); }
       .dc-rtdb-empty { color:var(--text); }
       .dc-rtdb-check-slot { display:flex; align-items:center; width:13px; }

@@ -40,13 +40,13 @@
     .ndd-controls input::-webkit-inner-spin-button{opacity:1}
     .ndd-controls button{cursor:pointer;white-space:nowrap}
     .ndd-controls button:disabled,.ndd-controls input:disabled,.ndd-controls select:disabled{opacity:.55;cursor:default}
-    .ndd-controls button[data-active="true"]{border-color:#ff9b43;color:#ff9b43}
+    .ndd-controls button[data-active="true"]{border-color:#ff8c00;color:#ff8c00}
     .ndd-command-status{flex-basis:100%;font-size:.77em;line-height:1.15;white-space:normal;overflow-wrap:anywhere}
     .ndd-command-status:empty{display:none}
-    .ndd-cell [data-type="s"],.ndd-cell [data-type="o"]{color:#d0a6ff}
-    .ndd-cell [data-type="a"]{color:#ff9b43}
-    .ndd-cell [data-type="b"]{color:#81d490}
-    .ndd-cell [data-type="x"],.ndd-cell [data-type="e"]{color:#ff7777}
+    .ndd-cell [data-type="s"],.ndd-cell [data-type="o"]{color:#c060ff}
+    .ndd-cell [data-type="a"]{color:#ff8c00}
+    .ndd-cell [data-type="b"]{color:#00ff40}
+    .ndd-cell [data-type="x"],.ndd-cell [data-type="e"]{color:#ff3030}
     .ndd-cell .reading{font-size:var(--primary-size,2.1em);line-height:1.1;white-space:nowrap;
       overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
     .ndd-cell.secondary .reading{font-size:var(--secondary-size,1.12em)}
