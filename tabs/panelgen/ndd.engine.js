@@ -131,7 +131,7 @@
     if(typeof current==="boolean"?typeof value!=="boolean":!Number.isFinite(current)||!Number.isFinite(value))throw Error("Invalid or unavailable live value.");
     return {mid:field.mid,key:field.key,action,value,...(action==="override"?{active:true}:{})};
   }
-  function create({element,descriptor,onEdit,enabled=()=>true,showBounds=()=>true}) {
+  function create({element,descriptor,onEdit,enabled=()=>true,showControls=()=>true}) {
     if(!element)throw Error("NDD engine needs an element");
     element.classList.add("ndd-box");
     let desc=descriptor||{title:"",items:[],design:{}};
@@ -153,7 +153,7 @@
         c={mode:"bounds",min,max,read,apply,status,busy:false,loaded:false,attempted:false};
         controls.set(index,c);
         const send=async(set)=>{
-          if(c.busy||!enabled()||typeof onEdit!=="function")return;
+          if(c.busy||!showControls(field)||!enabled()||typeof onEdit!=="function")return;
           const request={mid:field.mid,key:field.key,action:set?"set_bounds":"get_bounds"};
           if(set){
             request.min=Number(min.value);request.max=Number(max.value);
@@ -174,7 +174,7 @@
       }
       const allowed=typeof onEdit==="function"&&enabled()&&Number.isFinite(current)&&!c.busy;
       c.read.disabled=!allowed;c.apply.disabled=c.min.disabled=c.max.disabled=!allowed||!c.loaded;
-      if(allowed&&!c.attempted){c.attempted=true;Promise.resolve().then(()=>{if(alive&&controls.get(index)===c&&showBounds(field))void c.send(false);});}
+      if(allowed&&!c.attempted){Promise.resolve().then(()=>{if(alive&&controls.get(index)===c&&showControls(field)&&!c.attempted)void c.send(false);});}
     }
     function refreshBoolean(host,field,index,mode,current,active){
       let c=controls.get(index);
@@ -185,7 +185,7 @@
         host.append(apply,status);
         c={mode,boolean:true,apply,status,busy:false};controls.set(index,c);
         apply.onclick=async()=>{
-          if(c.busy||!enabled()||typeof onEdit!=="function")return;
+          if(c.busy||!showControls(field)||!enabled()||typeof onEdit!=="function")return;
           const value=reading(field.mid,field.key),release=propertyType(field.mid,field.key)==="a";
           if(typeof value!=="boolean")return;
           try{
@@ -212,19 +212,26 @@
       const inline=mode==="set"&&!boolean;
       const main=[...element.querySelectorAll("[data-ndd-reading]")].find(n=>Number(n.dataset.nddReading)===index);
       const mainInput=[...element.querySelectorAll("[data-ndd-input]")].find(n=>Number(n.dataset.nddInput)===index);
-      if(!inline){if(main)main.hidden=false;if(mainInput){mainInput.hidden=true;mainInput.disabled=true;}}
-      host.hidden=!mode;host.classList.toggle("ndd-bounds",mode==="bounds");
+      const shown=!!mode&&showControls(field);
+      if(!inline||!shown){if(main)main.hidden=false;if(mainInput){mainInput.hidden=true;mainInput.disabled=true;}}
+      host.hidden=!shown;host.dataset.interactive=String(!!mode);
+      host.classList.toggle("ndd-bounds",mode==="bounds");
       host.classList.toggle("ndd-boolean-controls",!!mode&&mode!=="bounds"&&boolean);
-      if(mode==="bounds"){
-        if(!showBounds(field)){
-          host.hidden=true;
-          // Keep an in-flight request alive, but reread limits on reopening.
-          if(c?.mode==="bounds"&&!c.busy){c.loaded=false;c.attempted=false;}
-          return;
-        }
-        refreshBounds(host,field,index,current);return;
-      }
       if(!mode){host.replaceChildren();controls.delete(index);return;}
+      if(!shown){
+        // Hiding the UI is local only; it must never change the driver's state.
+        // Discard unsent drafts, but retain the control and any pending ACK.
+        if(c?.mode===mode){
+          if(c.input)c.input.disabled=true;
+          if(c.apply)c.apply.disabled=true;
+          if(c.mode==="bounds"){
+            c.read.disabled=c.min.disabled=c.max.disabled=true;
+            if(!c.busy){c.loaded=false;c.attempted=false;}
+          }else if(!c.busy&&c.dirty){c.dirty=false;c.status.textContent="";}
+        }
+        return;
+      }
+      if(mode==="bounds"){refreshBounds(host,field,index,current);return;}
       if(boolean){refreshBoolean(host,field,index,mode,current,active);return;}
       if(!c||c.mode!==mode||c.boolean!==boolean){
         host.replaceChildren();
@@ -240,7 +247,7 @@
         const size=()=>{if(inline)input.style.width=Math.max(4,Math.min(20,input.value.length+2))+"ch";};
         input.oninput=()=>{c.dirty=true;c.status.textContent=inline?"Draft":"";if(inline)input.dataset.draft="true";size();};
         const send=async(enableOverride)=>{
-          if(c.busy||!enabled()||typeof onEdit!=="function")return;
+          if(c.busy||!showControls(field)||!enabled()||typeof onEdit!=="function")return;
           if(enableOverride&&(!input.value.trim()||!Number.isFinite(Number(input.value)))){status.textContent="Enter a valid number";return;}
           try{
             const request=editRequest(field,inline&&!c.dirty?reading(field.mid,field.key):Number(input.value),enableOverride);
@@ -360,4 +367,5 @@
   }
   NX.NDD={create,fresh,defaultPanel,validate,keys,bindings,reading,unit,formatted,label,editRequest,propertyType,controlMode,typeName:(mid,key)=>TYPE_NAMES[propertyType(mid,key)],prefix:"/frb/ndd/"};
 })();
+
 

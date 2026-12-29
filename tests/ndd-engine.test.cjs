@@ -137,7 +137,7 @@ test("Operations bounds editor starts collapsed, requests on expansion, and keep
  const el=make(),host=make();host.dataset.nddControl="0";el.controls=[host];
  el.nodes=[{dataset:{nddReading:"0"},nextElementSibling:{}}];
  let shown=false;const requests=[];
- const inst=PG.create({element:el,descriptor:PG.defaultPanel("pid0","pv"),showBounds:()=>shown,onEdit:async r=>{requests.push(r);return {min:15,max:25};}});
+ const inst=PG.create({element:el,descriptor:PG.defaultPanel("pid0","pv"),showControls:()=>shown,onEdit:async r=>{requests.push(r);return {min:15,max:25};}});
  await new Promise(setImmediate);assert.equal(host.hidden,true);assert.equal(requests.length,0);
  shown=true;inst.refresh("pid0");await new Promise(setImmediate);assert.equal(host.hidden,false);assert.equal(requests.length,1);assert.equal(host.children[1].value,"15");
  shown=false;inst.refresh("pid0");assert.equal(host.hidden,true);
@@ -160,5 +160,43 @@ test("numeric Set uses the main reading editor only and displays driver truth wh
  AL.pid0.value.pv=21.75;EE.emit("obs.live.metric",{mid:"pid0"});assert.equal(reading.textContent,"21.75");
  finish(true);await new Promise(setImmediate);assert.equal(editor.hidden,false);assert.equal(editor.value,"21.75");assert.equal(status.textContent,"Confirmed");
  editor.value="30";editor.oninput();editor.onkeydown({key:"Escape",preventDefault(){}});assert.equal(editor.value,"21.75");
+ inst.destroy();
+});
+
+
+test("all Operations control types start as live displays and expand without sending commands",async()=>{
+ const {PG,AL,EE,make}=load();
+ for(const [key,type,value] of [["pv","s",20.5],["pv","o",20.5],["op","s",false],["op","o",false],["op","a",true],["pv","d",20.5]]){
+  AL.pid0.types={[key]:type};AL.pid0.value[key]=value;
+  const el=make(),host=make(),editor=make(),reading=make();
+  host.dataset.nddControl="0";el.controls=[host];editor.dataset.nddInput="0";el.editors=[editor];reading.dataset.nddReading="0";el.nodes=[reading];
+  let shown=false;const requests=[];
+  const inst=PG.create({element:el,descriptor:PG.defaultPanel("pid0",key),showControls:()=>shown,onEdit:async r=>requests.push(r)});
+  assert.equal(host.hidden,true);assert.equal(reading.hidden,false);assert.equal(editor.hidden,true);
+  assert.equal(reading.dataset.type,type);assert.equal(host.dataset.interactive,String(type!=="d"));
+  shown=true;inst.refresh("pid0");assert.equal(host.hidden,type==="d");
+  if(type==="s"&&key==="pv"){
+   editor.value="99";editor.oninput();assert.equal(editor.hidden,false);
+  }
+  shown=false;inst.refresh("pid0");assert.equal(host.hidden,true);assert.equal(editor.hidden,true);assert.equal(reading.hidden,false);
+  AL.pid0.value[key]=typeof value==="boolean"?!value:21.5;EE.emit("obs.live.metric",{mid:"pid0"});
+  assert.equal(reading.textContent,typeof value==="boolean"?String(!value):"21.50");
+  assert.equal(reading.dataset.type,type);
+  shown=true;inst.refresh("pid0");
+  if(type==="s"&&key==="pv")assert.equal(editor.value,"21.50");
+  assert.equal(requests.length,0);inst.destroy();
+ }
+});
+
+test("collapsing an override during its ACK keeps the confirmed state and never releases it",async()=>{
+ const {PG,AL,EE,make}=load();AL.pid0.types={op:"o"};
+ const el=make(),host=make(),reading=make();host.dataset.nddControl="0";el.controls=[host];reading.dataset.nddReading="0";el.nodes=[reading];
+ let shown=true,finish;const requests=[];
+ const inst=PG.create({element:el,descriptor:PG.defaultPanel("pid0","op"),showControls:()=>shown,onEdit:r=>{requests.push(r);return new Promise(resolve=>{finish=resolve;});}});
+ const [button,status]=host.children;button.onclick();assert.equal(requests.length,1);
+ shown=false;inst.refresh("pid0");assert.equal(host.hidden,true);assert.equal(button.disabled,true);
+ AL.pid0.types.op="a";AL.pid0.value.op=true;EE.emit("obs.live.metric",{mid:"pid0"});finish(true);await new Promise(setImmediate);
+ assert.equal(reading.dataset.type,"a");assert.equal(reading.textContent,"true");assert.equal(requests.length,1);
+ shown=true;inst.refresh("pid0");assert.equal(button.textContent,"Release");assert.equal(button.disabled,false);assert.equal(status.textContent,"Confirmed");
  inst.destroy();
 });
