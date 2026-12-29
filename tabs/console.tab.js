@@ -68,19 +68,13 @@ function createTerminalBuffer(){
 const panel=inittab("console","SF: User Console"), EE=globalThis.IRIS_EE;
 panel.innerHTML=`
 <style>
-.cc-terminal{--path1:color-mix(in srgb,var(--bg2) 88%,#d98a42 12%);--path2:color-mix(in srgb,var(--bg2) 76%,#d98a42 24%);height:100%;min-height:0;display:grid;grid-template-columns:minmax(120px,16%) minmax(120px,var(--sf-mid-width,16%)) minmax(0,1fr);font-size:var(--fs_panel)}
-.cc-terminal nav,.cc-terminal .cc-mid{padding:12px 0 12px 8px;overflow:auto;min-width:0;min-height:0}
-.cc-terminal nav{padding-left:12px}
-.cc-terminal .cc-mid[hidden],.cc-terminal main[hidden]{display:none}
-.cc-terminal.active .cc-mid,.cc-terminal.active main{background:var(--path1)}
-.cc-terminal.active .cc-mid{border-radius:8px 0 0 8px}
-.cc-terminal.active main{border-radius:0 10px 10px 0}
+.cc-terminal{--path1:color-mix(in srgb,var(--bg2) 88%,#d98a42 12%);--path2:color-mix(in srgb,var(--bg2) 76%,#d98a42 24%);height:100%;min-height:0;display:grid;grid-template-columns:minmax(120px,16%) minmax(0,1fr);font-size:var(--fs_panel)}
+.cc-terminal nav{padding:12px 0 12px 12px;overflow:auto;min-width:0;min-height:0}
+.cc-terminal main[hidden]{display:none}
+.cc-terminal.active main{background:var(--path1);border-radius:8px}
 .cc-terminal main{display:flex;flex-direction:column;min-height:0;min-width:0;gap:8px;padding:12px;position:relative}
 .cc-terminal main button,.cc-terminal input{background:var(--bg);color:var(--text);border:1px solid var(--border);padding:7px;border-radius:6px;font:inherit;min-width:0}
 .cc-terminal button{cursor:pointer}.cc-terminal button:disabled{opacity:.5;cursor:default}
-.cc-terminal .cc-mode{display:block;width:100%;text-align:left;padding:6px 8px;font:inherit;color:var(--text);background:transparent;border:0;overflow-wrap:anywhere}
-.cc-terminal .cc-mode[hidden]{display:none}
-.cc-terminal .cc-mode.selected{background:var(--path2);color:var(--acc3);font-weight:600;border-radius:8px 0 0 8px}
 .cc-terminal .cc-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .cc-terminal .cc-status{color:var(--text);font-size:.9em}
 .cc-terminal pre{flex:1;min-height:0;overflow:auto;margin:0;padding:12px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font: var(--fs_mono,14px)/1.4 monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
@@ -88,14 +82,11 @@ panel.innerHTML=`
 .cc-terminal pre.cc-output:focus{outline:none;border-color:var(--acc)}
 .cc-terminal .cc-cursor{background:var(--text);color:var(--bg)}
 .cc-terminal textarea.cc-keyboard{position:absolute;left:8px;bottom:8px;width:1px;height:1px;opacity:0;resize:none;padding:0;border:0;overflow:hidden}
-@media(max-width:850px){.cc-terminal{grid-template-columns:minmax(90px,15%) minmax(100px,18%) minmax(0,1fr)}}
+@media(max-width:850px){.cc-terminal{grid-template-columns:minmax(90px,15%) minmax(0,1fr)}}
 </style>
 <div class="cc-terminal">
  <nav aria-label="Semantic Fabric"><div class="cc-tree"></div></nav>
- <div class="cc-mid" aria-label="Console interfaces" hidden>
-  <button class="cc-mode cc-iris" type="button">IRIS</button><button class="cc-mode cc-shell" type="button" hidden>Linux shell</button>
- </div>
- <main hidden><div class="cc-bar"><strong class="cc-title">IRIS console</strong><span class="cc-status" aria-live="polite">Disconnected</span><button class="cc-connect">Reconnect</button><button class="cc-close" disabled>Disconnect</button><button class="cc-clear">Clear</button><button class="cc-break" hidden>Ctrl-C</button><button class="cc-eof" hidden>Ctrl-D</button></div>
+ <main hidden><div class="cc-bar"><strong class="cc-title">IRIS console</strong><span class="cc-status" aria-live="polite">Disconnected</span><button class="cc-switch" type="button" hidden>Linux shell</button><button class="cc-connect">Reconnect</button><button class="cc-close" disabled>Disconnect</button><button class="cc-clear">Clear</button><button class="cc-break" hidden>Ctrl-C</button><button class="cc-eof" hidden>Ctrl-D</button></div>
  <pre class="cc-output" tabindex="0" role="log" aria-live="off"></pre>
  <textarea class="cc-keyboard" aria-label="Console terminal keyboard input" tabindex="-1" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
  </main>
@@ -120,10 +111,7 @@ function drawTree(s=rows()){
 }
 function renderSelection(){
  q(".cc-terminal").classList.toggle("active",!!selected);
- q(".cc-mid").hidden=!selected;
- q(".cc-shell").hidden=!node||!shellAvailable(node);
- q(".cc-iris").classList.toggle("selected",chosenMode==="diagnostic");
- q(".cc-shell").classList.toggle("selected",chosenMode==="shell");
+ const mode=q(".cc-switch");mode.hidden=!node||!shellAvailable(node);mode.textContent=chosenMode==="shell"?"IRIS console":"Linux shell";
  q("main").hidden=!chosenMode;
 }
 function resetSelection(note="Disconnected"){
@@ -142,8 +130,9 @@ function refreshNodes(){
 }
 function chooseNode(row){
  const next=rows().rows.find(r=>r.key===row.key&&canConsole(r)&&targetKey(r)===targetKey(row));
- if(!next||selected===next.key&&targetKey(next)===targetKey(node))return;
- resetSelection();selected=next.key;node=next;drawTree();renderSelection();
+ if(!next)return;
+ if(selected===next.key&&targetKey(next)===targetKey(node)){if(!active)connect();return;}
+ resetSelection();selected=next.key;node=next;drawTree();chooseMode("diagnostic");
 }
 function chooseMode(value){
  if(!selected||!["diagnostic","shell"].includes(value)||value==="shell"&&(!node||!shellAvailable(node)))return;
@@ -298,8 +287,7 @@ OBS_WS.subscribe(e=>{
  else if(e.kind==="close"||(e.kind==="state"&&e.state!=="connected"))close("Primary disconnected",false);
 });
 CORE_CONNECTION.subscribe(refreshNodes);refreshNodes();ui(state);
-q(".cc-iris").onclick=()=>EE.emit("obs.console.action",{kind:"mode",mode:"diagnostic"});
-q(".cc-shell").onclick=()=>EE.emit("obs.console.action",{kind:"mode",mode:"shell"});
+q(".cc-switch").onclick=()=>EE.emit("obs.console.action",{kind:"mode",mode:chosenMode==="shell"?"diagnostic":"shell"});
 q(".cc-connect").onclick=()=>EE.emit("obs.console.action",{kind:"connect"});
 q(".cc-close").onclick=()=>EE.emit("obs.console.action",{kind:"close"});
 q(".cc-clear").onclick=()=>{clearOutput();if(ready)focusInput();};
