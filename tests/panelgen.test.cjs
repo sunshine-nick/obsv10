@@ -46,6 +46,11 @@ test("V9 panel renderer, Operations selection, PG save/open and FRB reuse",async
  await add.selectOption(JSON.stringify(["pid0","pv"]));
  await add.selectOption(JSON.stringify(["pid0","op"]));
  await pg.locator("fieldset").first().getByLabel("Decimals").selectOption("3");
+ await pg.locator("fieldset").first().getByLabel("Type").selectOption("editable");
+ await pg.locator("[data-preview]").getByRole("button",{name:"Edit pid0.pv"}).click();
+ const popup=page.locator("dialog.ndd-edit-dialog");
+ await popup.waitFor();assert.equal(await popup.getByRole("button",{name:"Apply"}).isDisabled(),true);
+ assert.match(await popup.innerText(),/Preview only/);await popup.getByRole("button",{name:"Close"}).click();
  await pg.getByText("Save panel",{exact:true}).click();
  await page.waitForFunction(()=>!!docs["/frb/ndd/thermostat"]);
  assert.equal(await page.evaluate(()=>docs["/frb/ndd/thermostat"].items.length),2);

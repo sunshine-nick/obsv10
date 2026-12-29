@@ -57,3 +57,24 @@ test("per-reading fixed decimal precision, automatic formatting, and Boolean sta
  assert.equal(AL.pid0.value.sp,22);d.items[0].precision=11;assert.throws(()=>PG.validate(d),/precision/);
  inst.destroy();
 });
+
+test("display and editable types are independent of number precision, requests never write RTDB",()=>{
+ const {PG,AL,make}=load();AL.pid0.value.sp=22;
+ const d=PG.defaultPanel("pid0","pv");
+ d.items.push({mid:"pid0",key:"sp",role:"secondary",precision:2,type:"editable"});
+ assert.equal(d.items[0].type,"display");
+ const el=make();el.nodes=[];
+ const inst=PG.create({element:el,descriptor:d});
+ assert.match(el.innerHTML,/data-ndd-edit="1"/);
+ assert.doesNotMatch(el.innerHTML,/data-ndd-edit="0"/);
+ assert.throws(()=>PG.editRequest(d.items[0],23),/not editable/);
+ const request=PG.editRequest(d.items[1],22.25);
+ assert.equal(request.mid,"pid0");assert.equal(request.key,"sp");assert.equal(request.value,22.25);
+ assert.equal(AL.pid0.value.sp,22);
+ assert.throws(()=>PG.editRequest(d.items[1],NaN),/Invalid/);
+ const b={mid:"pid0",key:"op",type:"editable"};
+ assert.equal(PG.editRequest(b,true).value,true);assert.throws(()=>PG.editRequest(b,1),/Invalid/);
+ assert.equal(AL.pid0.value.op,false);
+ d.items[1].type="other";assert.throws(()=>PG.validate(d),/type/);
+ inst.destroy();
+});

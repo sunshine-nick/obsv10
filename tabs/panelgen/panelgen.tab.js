@@ -69,6 +69,7 @@ function render(){
    const reading=field(box,"BV.property",pair(f),v=>{if(v){[f.mid,f.key]=JSON.parse(v);}else{f.mid="";f.key="";}sync(true);},"select");
    reading.dataset.bindingIndex=String(i);
    field(box,"Role",f.role,v=>{f.role=v;arrange();},"select",{options:[["primary","Primary"],["secondary","Secondary"]]});
+   field(box,"Type",f.type||"display",v=>f.type=v,"select",{options:[["display","Display"],["editable","Editable"]]});
    const precision=field(box,"Decimals",f.precision===null?"auto":String(f.precision??2),
      v=>f.precision=v==="auto"?null:Number(v),"select",
      {options:[["auto","Auto"],...Array.from({length:11},(_,n)=>[String(n),String(n)])]});
@@ -85,7 +86,7 @@ function render(){
  addSelect.onchange=()=>{
   if(!addSelect.value)return;
   const [mid,key]=JSON.parse(addSelect.value),first=!doc.items.length;
-  doc.items.push({mid,key,role:first?"primary":"secondary",precision:2});
+  doc.items.push({mid,key,role:first?"primary":"secondary",precision:2,type:"display"});
   if(first&&d.primaryLayout==="single")d.height=78;else if(d.height<160)d.height=240;
   height.value=d.height;renderFields();arrange();preview();
  };
