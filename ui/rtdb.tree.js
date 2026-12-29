@@ -27,9 +27,8 @@
       .dc-rtdb-doc.semantic.profile { grid-template-columns:13px minmax(max-content,1fr) max-content; }
       .dc-rtdb-key { color:#ffae72; }
       .dc-rtdb-value { color:var(--text); font-variant-numeric:tabular-nums; text-align:right; }
-      .dc-rtdb-value[data-panel]{cursor:pointer;border-radius:3px}
-      .dc-rtdb-value[data-panel]:hover,.dc-rtdb-value[data-panel]:focus-visible{outline:1px solid currentColor;text-decoration:underline}
-      .dc-rtdb-value[data-panel="open"]{outline:1px solid currentColor}
+      .dc-rtdb-value[data-panel]{cursor:pointer}
+      .dc-rtdb-value[data-panel]:focus-visible{text-decoration:underline;outline:none}
       .dc-rtdb-value[data-type="s"],.dc-rtdb-value[data-type="o"],.dc-rtdb-value[data-type="b"]{color:#d0a6ff}
       .dc-rtdb-value[data-type="a"]{color:#ff9b43}
       .dc-rtdb-value[data-type="x"],.dc-rtdb-value[data-type="e"]{color:#ff7777}
