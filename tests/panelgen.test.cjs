@@ -25,7 +25,7 @@ test("V9 panel renderer, Operations selection, PG save/open and FRB reuse",async
   window.require=async()=>{};window.Plotly={Plots:{resize(){}}};window.NX.ChartGen3={};
  });
  async function load(p){await page.addScriptTag({path:path.resolve(__dirname,"..",p)});}
- for(const file of ["tabs/operations.tab.js","tabs/panelgen/ndd.engine.js","tabs/devcon/number.panel.js","tabs/devcon/rtdb.tree.panel.js","tabs/panelgen/panelgen.tab.js","tabs/frb/frb.v10.js"])await load(file);
+ for(const file of ["tabs/operations.tab.js","tabs/panelgen/ndd.engine.js","tabs/devcon/number.panel.js","ui/rtdb.tree.js","tabs/devcon/rtdb.tree.panel.js","tabs/panelgen/panelgen.tab.js","tabs/frb/frb.v10.js"])await load(file);
  const branch=page.locator("#operations summary").filter({hasText:"pid0"});await branch.click();
  const pv=page.locator("#operations .dc-rtdb-leaf").filter({hasText:"pv:"});
  await pv.locator(".dc-rtdb-series-check").check();
@@ -42,9 +42,10 @@ test("V9 panel renderer, Operations selection, PG save/open and FRB reuse",async
  const pg=page.locator("#panelgen");
  await pg.getByText("Name",{exact:true}).locator("..").locator("input").fill("thermostat");
  await pg.getByText("Title",{exact:true}).locator("..").locator("input").fill("Thermostat");
- const add=pg.getByRole("combobox",{name:"Add RTDB BV.property"});
- await add.selectOption(JSON.stringify(["pid0","pv"]));
- await add.selectOption(JSON.stringify(["pid0","op"]));
+ await pg.locator(".pg-rtdb summary").filter({hasText:"pid0"}).click();
+ await pg.locator(".pg-rtdb").getByRole("checkbox",{name:"Add reading pid0.pv",exact:true}).check();
+ await pg.locator(".pg-rtdb").getByRole("checkbox",{name:"Add reading pid0.op",exact:true}).check();
+ assert.equal(await pv.locator(".dc-rtdb-series-check").isChecked(),true);
  await pg.locator("fieldset").first().getByLabel("Decimals").selectOption("3");
  await pg.locator("fieldset").first().getByLabel("Type").selectOption("editable");
  await pg.locator("[data-preview]").getByRole("button",{name:"Edit pid0.pv"}).click();

@@ -7,6 +7,7 @@
  await require("./tabs/devcon/eventlog.panel.js");
  await require("./tabs/panelgen/ndd.engine.js");
  await require("./tabs/devcon/number.panel.js");
+ await require("./ui/rtdb.tree.js");
  await require("./tabs/devcon/rtdb.tree.panel.js");
  const updateStatus=document.getElementById("doc-updates");
  let documentUpdates=0;

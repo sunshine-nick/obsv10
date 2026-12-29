@@ -23,12 +23,7 @@ panel.innerHTML=`<style>
 .sfrtdb .head select{max-width:94px}
 .sfrtdb .status,.sfrtdb .notice{color:var(--text2);font-size:.8em;margin:5px 0}
 .sfrtdb .notice:empty{display:none}
-.sfrtdb .values{background:var(--bg2);border:1px solid var(--border);border-radius:6px;padding:5px;flex:1;min-height:0;overflow:auto;font:var(--fs_mono)/1.5 monospace}
-.sfrtdb details{margin-left:6px;border-left:1px solid var(--border);padding-left:4px}
-.sfrtdb summary{cursor:pointer;color:var(--text)}
-.sfrtdb .leaf{display:flex;gap:5px;align-items:baseline;padding-left:9px;min-width:0;overflow-wrap:anywhere}
-.sfrtdb .leaf input,.sfrtdb summary input{width:13px;height:13px;margin:0 4px 0 0;accent-color:var(--acc3);vertical-align:middle}
-.sfrtdb .key{color:var(--acc3)}.sfrtdb .value{color:var(--text);text-align:right;margin-left:auto}
+.sfrtdb .values{flex:1;min-height:0;min-width:0}
 .sfrtdb .chart{min-height:160px;flex:1;display:flex;flex-direction:column;border:1px solid var(--border);border-radius:8px;padding:8px;overflow:hidden}
 .sfrtdb .chart[hidden]{display:none}
 .sfrtdb .chart h3{margin:0 0 4px;font-size:1.05em}
@@ -116,7 +111,7 @@ function close(p){
  if(filter?.panel===p)closeFilter();
  active.delete(p.url);state(p,"disconnected");const old=p.socket;p.socket=null;
  if(old){old.onopen=old.onmessage=old.onerror=old.onclose=null;old.close();}
- clearSource(p);p.listeners.clear();p.context.close();p.element.remove();
+ clearSource(p);p.listeners.clear();p.context.close();p.tree.destroy();p.element.remove();
  if(currentKey===p.key)currentKey=[...active.values()].at(-1)?.key||"";
  chart.hidden=!active.size;notice.textContent="";refresh();
 }
@@ -125,15 +120,22 @@ function choose(row){
  if(existing){currentKey=existing.key;existing.element.scrollIntoView({block:"nearest",inline:"nearest"});refresh();return existing;}
  if(active.size>=3){notice.textContent="Three RTDBs open. Close one before opening another.";return;}
  const element=document.createElement("section");element.className="viewer";
- element.innerHTML='<div class="head"><h3></h3><select aria-label="RTDB view"><option value="bv">BV tree</option><option value="mid">MID tree</option></select><button class="close" type="button" aria-label="Close RTDB">×</button></div><div class="status"><label><input class="sparse" type="checkbox"> Sparse only</label> <span class="state"></span></div><div class="values" aria-label="Current RTDB values"></div>';
- const p={id:++nextId,key:row.key,url,target:row.target,name:row.name,element,view:element.querySelector("select"),list:element.querySelector(".values"),status:element.querySelector(".state"),sparse:element.querySelector(".sparse"),listeners:new Set(),socket:null,state:"connecting",dirty:true,complete:false,receiving:false};
+ element.innerHTML='<div class="head"><h3></h3><button class="close" type="button" aria-label="Close RTDB">×</button></div><div class="status"><label><input class="sparse" type="checkbox"> Sparse only</label> <span class="state"></span></div><div class="values" aria-label="Current RTDB values"></div>';
+ const p={id:++nextId,key:row.key,url,target:row.target,name:row.name,element,list:element.querySelector(".values"),status:element.querySelector(".state"),sparse:element.querySelector(".sparse"),listeners:new Set(),socket:null,state:"connecting",dirty:true,treeReset:false,treeRedraw:false,metrics:new Set(),complete:false,receiving:false};
  p.context=OBS_RTDB_CONTEXT.create((event,data)=>{
-  p.dirty=true;if(event==="obs.live.metric"&&data.kind==="bv"){
+  p.dirty=true;
+  if(event==="obs.live.reset"){p.treeReset=true;p.metrics.clear();}
+  if(event==="obs.live.groups")p.treeRedraw=true;
+  if(event==="obs.live.metric"){p.metrics.add(data.mid);}
+  if(event==="obs.live.metric"&&data.kind==="bv"){
    const id=idFor(p,data.mid);if(!sources.has(id)&&[...selection.values()].some(b=>b.mid===id))chartDirty=true;AL[id]=p.context.AL[data.mid];sources.set(id,{panel:p,mid:data.mid});
   }
  },row.target.mode==="dryad"?null:mid=>p.history.get("/RTDB/"+mid),"obs.sf.rtdb."+p.id+".");
  p.element.querySelector("h3").textContent=p.name;p.element.querySelector("h3").title=p.name;
- p.element.querySelector(".close").onclick=()=>close(p);p.view.onchange=()=>{p.dirty=true;render(p);};
+ p.element.querySelector(".close").onclick=()=>close(p);
+ p.tree=OBS_RTDB_TREE.create({host:p.list,context:p.context,heading:false,selectionLabel:"Plot",
+  selected:(mid,key)=>selected(p,mid,key),onSelect:(mid,key,checked)=>toggle(p,mid,key,checked)
+ });
  active.set(url,p);currentKey=p.key;panels.append(element);chart.hidden=false;chartDirty=true;notice.textContent="";
  // History uses this same temporary socket, never the primary FFDB cache or a third device socket.
  const shared={state:()=>({state:p.state,url}),send:data=>{if(p.socket?.readyState!==WebSocket.OPEN)return false;p.socket.send(data);return true;},subscribe:fn=>{p.listeners.add(fn);return()=>p.listeners.delete(fn);}};
@@ -172,46 +174,12 @@ function toggle(p,mid,key,checked){
  if(checked)selection.set(b,{mid:id,key,panel:p});else selection.delete(b);
  chartDirty=true;p.dirty=true;
 }
-function checkbox(p,mid,key){
- const check=document.createElement("input");check.type="checkbox";check.checked=selected(p,mid,key);
- check.setAttribute("aria-label","Plot "+mid+(key==="value"?"":"."+key));
- check.onclick=e=>e.stopPropagation();check.onchange=()=>toggle(p,mid,key,check.checked);
- return check;
-}
-function leaf(parent,name,v,unit,p,mid,key){
- const row=document.createElement("div");row.className="leaf";
- if((Number.isFinite(v)||typeof v==="boolean")&&mid!==undefined)row.append(checkbox(p,mid,key));
- const k=document.createElement("span");k.className="key";k.textContent=name;
- const text=document.createElement("span");text.className="value";text.textContent=(v===undefined?"—":JSON.stringify(v))+(unit?" "+unit:"");
- row.append(k,text);parent.append(row);
-}
 function render(p){
  if(!p.dirty)return;p.dirty=false;
- const list=p.list,opened=new Set([...list.querySelectorAll("details[open]")].map(d=>d.dataset.key)),seen=new Set([...list.querySelectorAll("details")].map(d=>d.dataset.key));
- const fragment=document.createDocumentFragment(),db=p.context.AL;
- function folder(key,label,parent,defaultOpen=false){const d=document.createElement("details");d.dataset.key=key;d.open=seen.has(key)?opened.has(key):defaultOpen;const s=document.createElement("summary");s.textContent=label;d.append(s);parent.append(d);return d;}
- function value(parent,name,v,unit,path,mid,key){
-  if(v!==null&&typeof v==="object"&&!Array.isArray(v)){
-   const d=folder(path,name,parent);
-   if(mid!==undefined&&["series","mission"].includes(v.form)&&Array.isArray(v.values)){
-    d.querySelector("summary").prepend(checkbox(p,mid,"series"));
-    leaf(d,"Samples",v.values.length,unit,p);return;
-   }
-   for(const [k,x] of Object.entries(v))value(d,k,x,db[mid]?.units?.[k]||unit,path+"/"+k,mid,key==="value"?k:undefined);
-  }else if(Array.isArray(v)){const d=folder(path,name+" ["+v.length+"]",parent);v.forEach((x,i)=>value(d,String(i),x,undefined,path+"/"+i));}
-  else leaf(parent,name,v,unit,p,key===undefined?undefined:mid,key);
- }
- const shown=new Set();
- if(p.view.value==="bv")for(const g of Object.values(p.context.groups).sort((a,b)=>a.mid.localeCompare(b.mid))){
-  const d=folder("group/"+g.mid,g.mid+" ("+g.members.length+")",fragment,true);
-  for(const mid of g.members){const b=db[mid];if(b?.dv_local){value(d,mid,b.value,b.unit,"bv/"+mid,mid,"value");shown.add(mid);}}
- }
- for(const d of Object.values(db).sort((a,b)=>a.mid.localeCompare(b.mid))){
-  if(p.view.value==="bv"&&d.dv_local&&!shown.has(d.mid))value(fragment,d.mid,d.value,d.unit,"bv/"+d.mid,d.mid,"value");
-  if(p.view.value==="mid"&&!d.dv_local){const f=folder("mid/"+d.mid,d.mid+" ("+d.keys.length+")",fragment,true);for(const k of d.keys)value(f,k,db[k]?.value,d.units?.[k],"mid/"+d.mid+"/"+k,k,"value");}
-  if(p.view.value==="mid"&&d.dv_local&&d.native_bv)value(fragment,d.mid,d.value,d.unit,"bv/"+d.mid,d.mid,"value");
- }
- list.replaceChildren(fragment);
+ if(p.treeReset){p.tree.reset();p.treeReset=false;p.treeRedraw=false;}
+ else if(p.treeRedraw){p.tree.redraw();p.treeRedraw=false;}
+ else for(const mid of p.metrics)p.tree.metric({mid});
+ p.metrics.clear();p.tree.refreshSelection();
 }
 function rebuildChart(){
  if(!chartDirty)return;
@@ -251,3 +219,4 @@ globalThis.OBS_SF_RTDB_CONNECTIONS=Object.freeze({get:url=>active.get(canonical(
 CORE_CONNECTION.subscribe(refresh);refresh();
 window.addEventListener("pagehide",()=>{for(const p of [...active.values()])close(p);inst?.destroy();},{once:true});
 })();
+

@@ -38,17 +38,11 @@ assert.equal(AL.pid0.value.op,false);assert.equal(AL.valve0.value,false);
  AL.pid0.last_ts+=10000;AL.pid0.value.op=false;EE.emit('pid0.drdy');
  assert.deepEqual(live.at(-1).v.y[live.at(-1).idx.indexOf(1)],[0]);
  assert.equal(AL.pid0.value.op,false);inst.destroy();assert(observers.at(-1).disconnected);
- // Check the actual property-selection helpers from both RTDB views.
- const tree=read('tabs/devcon/rtdb.tree.panel.js'),a=tree.indexOf('  const plottable='),b=tree.indexOf('  function selectedKeys',a);
- const treectx=vm.createContext({OBS_LIVE_RTDB:{AL},isProfile:()=>false});
- vm.runInContext(tree.slice(a,b),treectx);
- assert.deepEqual(copy(vm.runInContext('numericKeys("pid0")',treectx)),['op','pv','kp']);
- assert.deepEqual(copy(vm.runInContext('numericKeys("valve0")',treectx)),['value']);
- const sf=read('tabs/sf-rtdb.tab.js'),c=sf.indexOf('function leaf('),d=sf.indexOf('function render(',c);
- const created=[];const mk=()=>({children:[],append(...v){this.children.push(...v);}});
- const sfctx=vm.createContext({document:{createElement:mk},checkbox:(p,m,k)=>{created.push([m,k]);return mk();},parent:mk()});
- vm.runInContext(sf.slice(c,d),sfctx);
- vm.runInContext('leaf(parent,"op",false,"1",{},"pid0","op");leaf(parent,"op",true,"1",{},"pid0","op");leaf(parent,"none",null,"",{},"pid0","none");',sfctx);
- assert.deepEqual(created,[['pid0','op'],['pid0','op']]);
+ // The same property selection rules now serve every RTDB tree.
+ const treectx=vm.createContext({});
+ vm.runInContext(read('ui/rtdb.tree.js'),treectx);
+ assert.deepEqual(copy(treectx.OBS_RTDB_TREE.numericKeys(AL,'pid0')),['op','pv','kp']);
+ assert.deepEqual(copy(treectx.OBS_RTDB_TREE.numericKeys(AL,'valve0')),['value']);
  console.log('PASS Boolean RTDB selection, shared state axis, 32px blip cap across resizing, historical/live 0/1 data, numeric traces unchanged');
 })().catch(e=>{console.error(e);process.exitCode=1;});
+

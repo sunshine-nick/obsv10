@@ -24,26 +24,12 @@
     return [];
   }
 
+  let tree=null;
   function renderMetrics(host) {
-    const mids = Object.keys(AL || {}).filter(mid => V10.keys(mid).length).sort();
-    let html = "";
-    mids.forEach((mid, mi) => {
-      html += '<div class="cg3-midname">' + esc(AL[mid].name || mid) + ' <small style="font-weight:normal;color:var(--text)">' + esc(V10.bvType(mid)) + '</small></div>';
-      V10.keys(mid).forEach((key, ki) => {
-        const id = "cg3_metric_" + mi + "_" + ki;
-        html += '<div class="cg3-row"><input type="checkbox" id="' + id +
-          '" data-mid="' + esc(mid) + '" data-key="' + esc(key) + '"' +
-          (selected.has(pair(mid,key)) ? " checked" : "") + '><label class="cg3-k" for="' +
-          id + '">' + esc(key==='series'?(AL[mid]?.value?.form==='mission'?'MissionBV':'SeriesBV'):key) + '</label></div>';
-      });
+    tree=OBS_RTDB_TREE.create({host,context:OBS_LIVE_RTDB,keysFor:mid=>OBS_RTDB_TREE.numericKeys(AL,mid),selectionLabel:"Plot",
+      selected:(mid,key)=>selected.has(pair(mid,key)),
+      onSelect(mid,key,checked){const id=pair(mid,key);if(checked)selected.add(id);else selected.delete(id);}
     });
-    host.innerHTML = html || '<div class="cg3-muted">Waiting for RTDB metrics</div>';
-    host.onchange = e => {
-      const input = e.target;
-      if (input.type !== "checkbox") return;
-      const value = pair(input.dataset.mid, input.dataset.key);
-      if (input.checked) selected.add(value); else selected.delete(value);
-    };
   }
 
   async function renderSaved(host) {
@@ -67,6 +53,7 @@
 
   function render() {
     if (!root||!visible()) return;
+    if(tree){tree.destroy();tree=null;}
     root.innerHTML =
       '<div class="cg3-hdr"><div class="cg3-title">ChartGen3</div><button class="cg3-btn" id="cg3_mode">' +
       (mode === "metrics" ? "Saved CG3" : "Select metrics") + '</button></div>' +
@@ -78,7 +65,7 @@
     const list = root.querySelector("#cg3_list");
     if (mode === "saved") { renderSaved(list); return; }
     renderMetrics(list);
-    root.querySelector("#cg3_clear").onclick = () => { selected.clear(); render(); };
+    root.querySelector("#cg3_clear").onclick = () => { selected.clear(); tree.refreshSelection(); };
     root.querySelector("#cg3_design").onclick = () => {
       const items = [...selected].map(value => {
         const [mid, key] = JSON.parse(value);
@@ -93,11 +80,12 @@
     refresh:render,
     init(el,isVisible) {
       root = el;visible=isVisible||(()=>true);
-      let signature="";
-      EE.on("obs.live.metric", () => {const next=JSON.stringify(Object.keys(AL).sort().map(mid=>[mid,V10.keys(mid),V10.bvType(mid)]));if(next!==signature){signature=next;if(mode==="metrics")render();}});
-      EE.on("obs.live.reset",()=>{selected.clear();signature="";render();});
+      EE.on("obs.live.metric",metric=>{if(tree)tree.metric(metric);});
+      EE.on("obs.live.groups",()=>{if(tree)tree.redraw();});
+      EE.on("obs.live.reset",()=>{selected.clear();if(tree)tree.reset();});
       EE.on("nx_chartgen3_saved", () => { if (mode === "saved") render(); });
       render();
     }
   };
 })();
+
