@@ -19,7 +19,7 @@ test("V9 panel renderer, Operations selection, PG save/open and FRB reuse",async
   const listeners=new Map();
   window.IRIS_EE={on(k,f){if(!listeners.has(k))listeners.set(k,new Set());listeners.get(k).add(f);},off(k,f){listeners.get(k)?.delete(f);},emit(k,v){for(const f of [...(listeners.get(k)||[])])f(v);}};
   window.OBS_LIVE_RTDB={AL:{pid0:{dv_local:true,value:{pv:20.5,sp:22,op:false},units:{pv:"deg C",sp:"deg C",op:"1"},types:{pv:"o",sp:"s",op:"d"}},energy:{dv_local:true,value:1.234567,unit:"EUR"}},groups:{}};
-  window.requests=[];window.OBS_IO={request:r=>{requests.push(r);return new Promise(resolve=>{window.confirmIO=()=>{const d=OBS_LIVE_RTDB.AL[r.mid];d.value[r.key]=r.value;d.types[r.key]="a";IRIS_EE.emit("obs.live.metric",{mid:r.mid});resolve(true);};});}};
+  window.requests=[];window.OBS_IO={request:r=>{requests.push(r);return new Promise(resolve=>{window.confirmIO=()=>{const d=OBS_LIVE_RTDB.AL[r.mid];d.value[r.key]=r.active?r.value:21.25;d.types[r.key]=r.active?"a":"o";IRIS_EE.emit("obs.live.metric",{mid:r.mid});resolve(true);};});}};
   window.OBS_RTDB_CONTEXT={unitFor:(_m,u)=>u||""};
   window.CORE_CONNECTION={primary:()=>({cid:"test",url:"ws://test"}),subscribe:()=>{}};
   window.docs={};NX.chartV10={AL:OBS_LIVE_RTDB.AL,keys:m=>NX.NDD.keys(m),db:{list:async prefix=>Object.keys(docs).filter(k=>k.startsWith(prefix)),get:async id=>{if(!docs[id])throw Error("Document not found: "+id);return structuredClone(docs[id]);},put:async(id,d)=>{docs[id]=structuredClone(d);}}};
@@ -43,7 +43,12 @@ test("V9 panel renderer, Operations selection, PG save/open and FRB reuse",async
  assert.equal(await page.evaluate(()=>requests[0].value),23);
  await page.evaluate(()=>confirmIO());
  assert.equal(await page.locator(".dc-number-card [data-ndd-reading]").getAttribute("data-type"),"a");
- await page.evaluate(()=>{OBS_LIVE_RTDB.AL.pid0.value.pv=21.25;OBS_LIVE_RTDB.AL.pid0.types.pv="o";IRIS_EE.emit("obs.live.metric",{mid:"pid0"});});
+ const release=page.locator(".dc-number-card").getByRole("button",{name:"Release",exact:true});
+ await release.waitFor();assert.equal(await page.locator(".dc-number-card .ndd-controls button").count(),1);
+ assert(await page.locator(".dc-number-card input").isDisabled());
+ await release.click();assert.equal(await page.evaluate(()=>requests[1].active),false);
+ await page.evaluate(()=>confirmIO());
+ assert.equal(await page.locator(".dc-number-card [data-ndd-reading]").getAttribute("data-type"),"o");
  await page.locator(".dc-number-card>button").click();
  assert.equal(await page.locator(".dc-number-card").count(),0);
  assert.equal(await pv.locator(".dc-rtdb-series-check").isChecked(),true);

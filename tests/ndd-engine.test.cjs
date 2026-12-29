@@ -2,7 +2,7 @@ const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const vm=require("node:vm"),fs=require("node:fs"),path=require("node:path");
 const load=()=> {
- const handlers=new Map(),make=()=>({classList:{add(){},toggle(){},contains(){return false;}},style:{setProperty(){}},querySelectorAll(selector){return selector==="[data-ndd-reading]"?(this.nodes||[]):[];}});
+ const handlers=new Map(),make=()=>({dataset:{},children:[],setAttribute(){},append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;},classList:{add(){},toggle(){},contains(){return false;}},style:{setProperty(){}},querySelectorAll(selector){return selector==="[data-ndd-reading]"?(this.nodes||[]):selector==="[data-ndd-control]"?(this.controls||[]):[];}});
  const AL={pid0:{dv_local:true,value:{pv:20.5,op:false},units:{pv:"deg C",op:"1"}},energy:{dv_local:true,value:1.234567,unit:"EUR"},series:{dv_local:true,value:{form:"series",count:2}},remote:{dv_local:false,value:123}};
  const EE={on(n,f){if(!handlers.has(n))handlers.set(n,new Set());handlers.get(n).add(f);},off(n,f){handlers.get(n)?.delete(f);},emit(n,v){for(const f of handlers.get(n)||[])f(v);}};
  const context={window:{},OBS_LIVE_RTDB:{AL},IRIS_EE:EE,document:{createElement:make,head:{appendChild(){}}},ResizeObserver:class{observe(){}disconnect(){}}};
@@ -76,4 +76,23 @@ test("driver type, not descriptor flags, determines editability; requests do not
  delete AL.pid0.types;assert.equal(PG.propertyType("pid0","pv"),"d");
  assert.throws(()=>PG.editRequest(d.items[1],22),/not editable/);
  d.items[1].type="other";assert.throws(()=>PG.validate(d),/type/);
+});
+
+test("one override button becomes Release only when the reported type changes",async()=>{
+ const {PG,AL,EE,make}=load();AL.pid0.types={pv:"o"};
+ const el=make(),host=make();host.dataset.nddControl="0";el.controls=[host];
+ const requests=[];let finish;
+ const inst=PG.create({element:el,descriptor:PG.defaultPanel("pid0","pv"),onEdit:r=>{requests.push(r);return new Promise(resolve=>{finish=resolve;});}});
+ assert.equal(host.children.length,3);const [input,button,status]=host.children;
+ assert.equal(button.textContent,"Override");assert.equal(input.disabled,false);
+ input.value="24";button.onclick();
+ assert.equal(requests[0].active,true);assert.equal(button.textContent,"Override");assert.equal(button.disabled,true);
+ AL.pid0.types.pv="a";AL.pid0.value.pv=24;EE.emit("obs.live.metric",{mid:"pid0"});
+ assert.equal(button.textContent,"Release");assert(input.disabled);assert(button.disabled);
+ finish(true);await new Promise(setImmediate);assert.equal(button.disabled,false);
+ assert.equal(status.textContent,"Confirmed");button.onclick();
+ assert.equal(requests[1].active,false);assert.equal(button.textContent,"Release");
+ AL.pid0.types.pv="o";AL.pid0.value.pv=20.5;EE.emit("obs.live.metric",{mid:"pid0"});
+ finish(true);await new Promise(setImmediate);assert.equal(button.textContent,"Override");assert.equal(input.disabled,false);
+ inst.destroy();
 });

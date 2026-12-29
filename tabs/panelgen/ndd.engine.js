@@ -35,6 +35,7 @@
     .ndd-controls button[data-active="true"]{border-color:#ff9b43;color:#ff9b43}
     .ndd-command-status{flex-basis:100%;font-size:.77em;line-height:1.15;white-space:normal;overflow-wrap:anywhere}
     .ndd-command-status:empty{display:none}
+    .ndd-cell [data-type="s"]{color:#f5dc72}
     .ndd-cell [data-type="a"]{color:#ff9b43}
     .ndd-cell [data-type="b"]{color:#81d490}
     .ndd-cell [data-type="x"],.ndd-cell [data-type="e"]{color:#ff7777}
@@ -130,10 +131,10 @@
         if(boolean){input.add(new Option("false","false"));input.add(new Option("true","true"));}
         else{input.type="number";input.step=field.precision===null?"any":String(10**-(field.precision??2));}
         input.setAttribute("aria-label","Requested "+label(field.mid,field.key));
-        const apply=document.createElement("button"),release=document.createElement("button"),status=document.createElement("span");
-        apply.type=release.type="button";release.textContent="Release";status.className="ndd-command-status";status.setAttribute("role","status");
-        host.append(input,apply,release,status);
-        c={mode,boolean,input,apply,release,status,busy:false,dirty:false};
+        const apply=document.createElement("button"),status=document.createElement("span");
+        apply.type="button";status.className="ndd-command-status";status.setAttribute("role","status");
+        host.append(input,apply,status);
+        c={mode,boolean,input,apply,status,busy:false,dirty:false};
         controls.set(index,c);
         input.oninput=()=>{c.dirty=true;c.status.textContent="";};
         const send=async(enableOverride)=>{
@@ -148,14 +149,15 @@
           }catch(e){if(alive&&controls.get(index)===c)status.textContent=e.message||String(e);}
           finally{c.busy=false;if(alive&&controls.get(index)===c)inst.refresh(field.mid);}
         };
-        apply.onclick=()=>void send(true);release.onclick=()=>void send(false);
-        input.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();void send(true);}};
+        apply.onclick=()=>void send(propertyType(field.mid,field.key)!=="a");
+        input.onkeydown=e=>{if(e.key==="Enter"&&!input.disabled){e.preventDefault();void send(true);}};
       }
-      if(!c.dirty&&!c.busy&&document.activeElement!==c.input)c.input.value=available?String(current):"";
+      if(active){c.dirty=false;c.input.value=available?String(current):"";}
+      else if(!c.dirty&&!c.busy&&document.activeElement!==c.input)c.input.value=available?String(current):"";
       const allowed=typeof onEdit==="function"&&enabled()&&!c.busy;
-      c.input.disabled=c.apply.disabled=!allowed||!available;
-      c.release.hidden=!active;c.release.disabled=!allowed;
-      c.apply.textContent=mode==="set"?"Set":active?"Set override":"Override";
+      c.input.disabled=!allowed||!available||active;
+      c.apply.disabled=!allowed||(!available&&!active);
+      c.apply.textContent=mode==="set"?"Set":active?"Release":"Override";
       c.apply.dataset.active=String(active);
     }
     const metric=event=>inst.refresh(event?.mid);
