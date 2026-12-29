@@ -6,6 +6,82 @@
   const mode=['JANUS','S3'].includes(String(target.type).toUpperCase())?'janus':'hermes';
   return CORE_FFDB.open(target.url,mode,OBS_WS);
  }
+ // Installation-wide default chart policy. Units remain measurement metadata;
+ // exceptions change only the display scale, never the metric or its value.
+ const POLICY_ID="/OBS/Config/chart-defaults";
+ const generic={autoRange:true,min:0,max:100,dtick:null};
+ const units=[
+  {group:"EUR/kWh",autoRange:false,min:-0.25,max:1.5,dtick:0.25},
+  {group:"EUR",autoRange:false,min:0,max:10,dtick:1}
+ ];
+ const exceptions=[
+  {property:"energycost0.price",group:"EUR"},
+  {property:"energycost0.rate",group:"EUR"}
+ ];
+ const copy=v=>JSON.parse(JSON.stringify(v));
+ const builtin=()=>copy({_id:POLICY_ID,units,exceptions});
+ const canonicalUnit=value=>/^(deg\s*C|°C)$/i.test(String(value||"").trim())?"°C":String(value||"").trim();
+ function validatePolicy(doc){
+  if(!doc||!Array.isArray(doc.units)||!Array.isArray(doc.exceptions))throw Error("Invalid chart defaults tables");
+  const groups=new Set(),props=new Set();
+  const units=doc.units.map(row=>{
+   const group=canonicalUnit(row.group);
+   if(!group||groups.has(group)||typeof row.autoRange!=="boolean")throw Error("Missing or duplicate axis group: "+group);
+   if(!row.autoRange&&(!Number.isFinite(row.min)||!Number.isFinite(row.max)||row.min>=row.max))throw Error("Invalid fixed range: "+group);
+   if(row.dtick!==null&&row.dtick!==undefined&&(!Number.isFinite(row.dtick)||row.dtick<=0))throw Error("Invalid tick interval: "+group);
+   groups.add(group);
+   return {group,autoRange:row.autoRange,min:Number.isFinite(row.min)?row.min:0,max:Number.isFinite(row.max)?row.max:100,dtick:row.dtick??null};
+  });
+  const exceptions=doc.exceptions.map(row=>{
+   const property=String(row.property||"").trim(),group=canonicalUnit(row.group);
+   if(!property.includes(".")||property.startsWith(".")||property.endsWith(".")||props.has(property)||!group)throw Error("Invalid or duplicate BV.property: "+property);
+   props.add(property);return {property,group};
+  });
+  return {_id:POLICY_ID,units,exceptions};
+ }
+ let policy=builtin(),scope="",readJob=null,revision=0;
+ function install(doc){
+  const next=validatePolicy(doc);
+  if(JSON.stringify(next)===JSON.stringify(policy))return;
+  policy=next;IRIS_EE.emit("obs.chart.policy");
+ }
+ function targetKey(t){return t?.url?String(t.cid||"")+"|"+t.url:"";}
+ function refreshPolicy(force=false){
+  const target=CORE_CONNECTION.primary(),key=targetKey(target);
+  if(key!==scope){scope=key;readJob=null;revision++;install(builtin());}
+  if(!key)return Promise.resolve();
+  if(readJob&&!force)return readJob;
+  const token=++revision;
+  const job=client().get(POLICY_ID).then(doc=>{
+   if(token===revision&&scope===key)install(doc);
+  }).catch(err=>{
+   if(token!==revision||scope!==key)return;
+   if(String(err.message||err).startsWith("Document not found:"))install(builtin());
+   else throw err;
+  });
+  readJob=job;
+  return job;
+ }
+ NX.axisPolicy=Object.freeze({
+  id:POLICY_ID,defaults:builtin,get:()=>copy(policy),validate:validatePolicy,load:refreshPolicy,
+  async save(doc){
+   const key=targetKey(CORE_CONNECTION.primary()),db=client(),normalized=validatePolicy(doc);
+   await db.put(POLICY_ID,normalized);
+   const saved=validatePolicy(await db.get(POLICY_ID));
+   if(JSON.stringify(saved)!==JSON.stringify(normalized))throw Error("Chart defaults save was not confirmed");
+   if(key===scope&&key===targetKey(CORE_CONNECTION.primary())){revision++;install(saved);readJob=Promise.resolve();}
+   return saved;
+  }
+ });
+ if(typeof CORE_CONNECTION!=="undefined"&&typeof CORE_FFDB!=="undefined"){
+  const refresh=()=>{if(targetKey(CORE_CONNECTION.primary())!==scope||!readJob&&scope)void refreshPolicy().catch(e=>console.warn("Chart defaults:",e.message||e));};
+  CORE_CONNECTION.subscribe(refresh);
+  CORE_FFDB.subscribeChanges(change=>{
+   if(change.id===POLICY_ID&&change.cid===CORE_CONNECTION.primary()?.cid)
+    void refreshPolicy(true).catch(e=>console.warn("Chart defaults:",e.message||e));
+  });
+  refresh();
+ }
  NX.createChartV10=function({AL,EE,db,label}){
  const plottable=v=>Number.isFinite(v)||typeof v==="boolean";
  const plotValue=v=>typeof v==="boolean"?(v?1:0):v;
@@ -47,8 +123,14 @@
   if(set.has('series')&&set.size>1)return null;
   return set.has('series')?'series':set.has('mission')?'mission':'history';
  }
- function axisDefaults(mid){
-  return AL[mid]?.unit==='EUR/kWh'?{autoRange:false,min:-0.25,max:1.5,dtick:0.25}:{autoRange:true,min:0,max:100,dtick:null};
+ function axisDefaults(mid,key="value"){
+  const d=AL[mid];
+  const unit=canonicalUnit(d?.units?.[key]||d?.unit||globalThis.OBS_RTDB_CONTEXT?.unitFor(d?.mid||mid)||"");
+  // Check property exception FIRST; its group determines the scale defaults.
+  const exception=policy.exceptions.find(r=>r.property===mid+"."+key);
+  const group=exception?.group||unit;
+  const settings=policy.units.find(r=>r.group===group);
+  return {...generic,...settings,group,unit};
  }
  return {AL,EE,keys,value,isBoolean,seriesData,timebase,bvType,chartMode,axisDefaults,historyRows,label,db};
  };

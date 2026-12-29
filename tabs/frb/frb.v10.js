@@ -100,6 +100,7 @@
   }catch(err){status(String(err.message||err));}
  });
  EE.on("obs.live.metric",()=>{for(const item of scene.items)if(item.kind==="default-chart")void mount(item,mounted.get(item.id));});
+ EE.on("obs.chart.policy",()=>{for(const item of scene.items)if(item.kind==="default-chart")void mount(item,mounted.get(item.id),true);});
  EE.on("obs.live.reset",()=>{for(const item of scene.items)if(item.kind==="default-chart")void mount(item,mounted.get(item.id),true);});
  let listed=false,bootJob=null;
  function refreshLists(){

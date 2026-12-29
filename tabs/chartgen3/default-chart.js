@@ -14,16 +14,13 @@
   if(!mids.length)return null;
   const mode=V10.chartMode(mids.map(mid=>V10.timebase(mid))),isLR=mid=>V10.timebase(mid)!=='history';
   if(!mode)throw Error("Indexed and absolute-time series cannot share an X-axis");
-  // Shared engineering units share a scale in every chart mode.
-  // Never combine unknown units or convert between different scales.
-  const unitFor=(mid,key)=>{
-    const d=V10.AL[mid],raw=d?.units?.[key]||d?.unit||globalThis.OBS_RTDB_CONTEXT?.unitFor(d?.mid||mid)||"";
-    return /^(deg\s*C|°C)$/i.test(raw.trim())?"°C":raw.trim();
-  };
-  const axes={},series=[],groupsByUnit=new Map();
+  // Use the display group selected by the exception-first policy.
+  // Never alter the underlying engineering unit or value of a metric.
+  const axes={},series=[],groupsByUnit=new Map(),axisUnits=new Map();
   mids.forEach(mid=>keysFor(mid).forEach(key=>{
     const digital=V10.isBoolean?.(mid,key)===true;
-    const unit=digital?"State":unitFor(mid,key),group=digital?"boolean":unit?"unit:"+unit:"mid:"+mid+"."+key;
+    const defaults=V10.axisDefaults(mid,key);
+    const unit=digital?"State":defaults.unit,group=digital?"boolean":defaults.group?"unit:"+defaults.group:"mid:"+mid+"."+key;
     const existing=groupsByUnit.has(group),i=existing?groupsByUnit.get(group):groupsByUnit.size;
     if(i>=4)throw Error("Select metrics with up to four distinct Y-axis scales");
     groupsByUnit.set(group,i);
@@ -31,22 +28,22 @@
     const axis={side,anchor:"free",position:side==="right"?1:0,shift:i<2?0:side==="right"?50:-50,
       autorange:true,visible:true,showgrid:i===0,gridcolor:"#263448",showline:true,linewidth:1,
       linecolor:color,tickcolor:color,tickfont:{color},title:{text:unit||label(mid),font:{color}}};
-    // Temporary unit-based quick-look defaults until named Y-axis assignments.
-    const defaults=V10.axisDefaults(mid);
+
     if(digital){axis.autorange=false;axis.fixedrange=true;axis.showgrid=false;axis.range=[0,24];axis.tickmode="array";axis.tickvals=[0,1];axis.ticktext=["false","true"];}
     else if(!defaults.autoRange){axis.autorange=false;axis.range=[defaults.min,defaults.max];if(defaults.dtick>0)axis.dtick=defaults.dtick;}
     if(i)axis.overlaying="y";
     const axisKey=i===0?"yaxis":"yaxis"+(i+1);
-    if(!existing)axes[axisKey]=axis;
+    if(!existing){axes[axisKey]=axis;axisUnits.set(axisKey,new Set([unit||label(mid)]));}
     else {
       // Multiple trace colours use one neutral axis.
       const shared=axes[axisKey],neutral="#c8d0dc";
       shared.linecolor=neutral;shared.tickcolor=neutral;shared.tickfont={color:neutral};shared.title.font={color:neutral};
+      axisUnits.get(axisKey).add(unit||label(mid));shared.title.text=[...axisUnits.get(axisKey)].join(" · ");
     }
       const name=key==="value"||isLR(mid)?label(mid):label(mid)+"."+key;
       // A fixed-width blip marks each observed true sample; it does not interpolate duration across missing data.
       const plotly=digital?{type:"bar",name,meta:{booleanBlip:true},marker:{color},width:10000,opacity:0.95,hovertemplate:"%{x}<br>State: %{y:.0f}<extra>%{fullData.name}</extra>"}:
-        {type:"scatter",mode:"lines",name,line:{color,width:2.5,dash:"solid"},fill:"none",opacity:1};
+        {type:"scatter",mode:"lines",name,line:{color,width:2.5,dash:"solid"},fill:"none",opacity:1,...(unit?{hovertemplate:"%{x}<br>%{y} "+unit+"<extra>%{fullData.name}</extra>"}:{})};
       series.push({mid,key,y,timebase:V10.timebase(mid),plotly});
   }));
   const css=getComputedStyle(document.documentElement);

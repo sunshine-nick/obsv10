@@ -32,6 +32,7 @@ function render(){
 }
 let ready=false;
 IRIS_EE.on("obs.chart.selection",()=>{if(ready)render();});
+IRIS_EE.on("obs.chart.policy",()=>{if(ready)render();});
 IRIS_EE.on("obs.live.reset",()=>{generation++;clear();minutes=60;status.textContent="Select BV metrics in the RTDB panel";});
 new ResizeObserver(()=>{if(inst?.alive&&inst.div.isConnected&&plot.clientWidth&&plot.clientHeight)try{window.Plotly.Plots.resize(inst.div);}catch{}}).observe(plot);
 (async()=>{

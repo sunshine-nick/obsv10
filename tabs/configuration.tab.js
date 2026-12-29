@@ -93,6 +93,12 @@ panel.innerHTML=`<style>
  .cfgv10{grid-template-columns:minmax(90px,15%) minmax(100px,18%) minmax(0,1fr)}
 }
 .cfgv10 .editor.nested .master .field{grid-template-columns:1fr}
+ .cfgv10 .editor:has(.chart-defaults){width:min(740px,calc(100% - 12px));max-width:min(740px,calc(100% - 12px))}
+ .cfgv10 .chart-defaults table{width:100%;border-collapse:collapse;font-size:.92em;margin:8px 0}
+ .cfgv10 .chart-defaults td,.cfgv10 .chart-defaults th{padding:3px;text-align:left;white-space:nowrap}
+ .cfgv10 .chart-defaults input:not([type=checkbox]){width:100%;min-width:55px;box-sizing:border-box}
+ .cfgv10 .chart-defaults .axis-num{width:68px}
+ .cfgv10 .chart-defaults h4{margin:12px 0 4px;color:var(--acc3)}
 </style><div class="cfgv10"><nav aria-label="Semantic Fabric"></nav><div class="features" aria-label="Features"></div><div class="workspace"><div class="bridge" hidden></div><div class="editor" aria-label="Feature editor"></div></div></div>`;
 const nav=panel.querySelector("nav"),featurePane=panel.querySelector(".features"),out=panel.querySelector(".editor");
 const layout=panel.querySelector(".cfgv10"),workspace=panel.querySelector(".workspace"),bridge=panel.querySelector(".bridge");
@@ -156,12 +162,12 @@ function field(host,obj,key,label=key,readonly=false,changed=null){
  else{input.type=typeof value==="number"?"number":"text";input.value=value??"";if(typeof value==="number")input.step="any";if(value===null)input.placeholder="auto";input.onchange=()=>{if(typeof value==="number"){if(input.value!==""&&Number.isFinite(input.valueAsNumber))obj[key]=input.valueAsNumber;else input.value=obj[key];}else obj[key]=input.value===""&&value===null?null:input.value;};}
  input.disabled=readonly;wrap.append(name,input);host.append(wrap);return wrap;
 }
-const featureLabel=key=>key==="identity"?"ID":key==="sensors"&&activeNode?.platform==="dryad"?"Devices":key==="energycost"?"Energy Cost":key==="pid"?"PID":key==="relay"?"Relay":key==="live_list"?"Expected List":key==="metric_egress"?"Metric Egress":key;
+const featureLabel=key=>key==="identity"?"ID":key==="sensors"&&activeNode?.platform==="dryad"?"Devices":key==="chart_defaults"?"Chart Defaults":key==="energycost"?"Energy Cost":key==="pid"?"PID":key==="relay"?"Relay":key==="live_list"?"Expected List":key==="metric_egress"?"Metric Egress":key;
 function featureList(){
  featurePane.replaceChildren();
  if(!draft)return;
  const keys=Object.keys(draft.features);if(draft.startup)for(const k of Object.keys(draft.config))if(!keys.includes(k))keys.push(k);
- const items=[["identity","ID"],...keys.map(k=>[k,featureLabel(k)]),...(activeNode.platform==="dryad"?[]:[["metric_egress","Metric Egress"]])];
+ const items=[["identity","ID"],...keys.map(k=>[k,featureLabel(k)]),...(activeNode.platform==="dryad"?[]:[["metric_egress","Metric Egress"]]),...(activeNode.platform==="hermes"&&!activeNode.remote?[["chart_defaults","Chart Defaults"]]:[])];
  for(const [key,label] of items){
   const b=el("button",label,"feature"+(key===chosen?" selected":"")+(key!=="identity"&&key!=="metric_egress"&&draft.features[key]===false?" offline":""));
   b.type="button";b.onclick=()=>{selectedItem=null;chosen=chosen===key?"":key;featureList();editor();positionEditor();};featurePane.append(b);
@@ -256,6 +262,7 @@ function editor(){
  if(nested){out.classList.add("nested");out.append(host);}
  const header=el("div",undefined,"featurehead");header.append(el("h3",featureLabel(chosen)));host.append(header);
  if(chosen==="metric_egress"){metricEgressEditor(host);return;}
+ if(chosen==="chart_defaults"){chartDefaultsEditor(host,header);positionEditor();return;}
  if(chosen==="identity"){
   for(const k of Object.keys(draft.identity||{}))field(host,draft.identity,k,k,true);
   host.append(el("p","Identity reference; changes are not applied.","note"));return;
@@ -285,6 +292,56 @@ function editor(){
  if(chosen!=="live_list")host.append(el("p","Draft only — not saved or applied.","note"));
  if(nested&&selectedItem){const detail=el("div",undefined,"itemdetail");itemEditor(detail);if(detail.childElementCount){out.classList.add("has-detail");out.append(detail);alignDetail();}}
  positionEditor();
+}
+// Two small installation-wide tables, stored on the primary Hermes FFDB.
+async function chartDefaultsEditor(host,header){
+ const api=window.NX.axisPolicy,body=el("div",undefined,"chart-defaults"),status=el("p","Loading…","note");
+ host.append(body,status);
+ const node=activeNode,loadingGeneration=generation;
+ const current=()=>activeNode===node&&generation===loadingGeneration&&chosen==="chart_defaults"&&host.contains(body);
+ try{await api.load(true);}catch(e){if(current())status.textContent=e.message||String(e);return;}
+ if(!current())return;
+ let model=api.get();
+ const save=el("button","Save","startup-save");save.type="button";header.append(save);
+ const restore=el("button","Restore defaults");restore.type="button";header.append(restore);
+ function input(row,key,type){
+  const n=el("input");n.type=type;
+  if(type==="checkbox"){n.checked=row[key];n.onchange=()=>{row[key]=n.checked;draw();};}
+  else{
+   n.value=row[key]??"";if(type==="number"){n.step="any";n.className="axis-num";}
+   n.oninput=()=>{row[key]=type==="number"?(n.value===""?null:n.valueAsNumber):n.value;};
+  }
+  return n;
+ }
+ function table(rows,fields,title,newRow){
+  const head=el("div",undefined,"section");head.append(el("h4",title));const add=el("button","+ Add");add.type="button";add.onclick=()=>{rows.push({...newRow});draw();};head.append(add);body.append(head);
+  const t=el("table"),tr=el("tr");
+  for(const [,label] of fields)tr.append(el("th",label));tr.append(el("th",""));t.append(tr);
+  for(const row of rows){
+   const line=el("tr");
+   for(const [key,label,type] of fields){
+    const td=el("td"),n=input(row,key,type);
+    n.setAttribute("aria-label",label+" "+(row.property||row.group||""));
+    if(type==="number"&&row.autoRange===true)n.disabled=true;
+    td.append(n);line.append(td);
+   }
+   const td=el("td"),remove=el("button","×");remove.type="button";remove.title="Remove row";remove.onclick=()=>{rows.splice(rows.indexOf(row),1);draw();};td.append(remove);line.append(td);t.append(line);
+  }
+  body.append(t);
+ }
+ function draw(){
+  body.replaceChildren();
+  table(model.units,[["group","Unit / group","text"],["autoRange","Auto","checkbox"],["min","Min","number"],["max","Max","number"],["dtick","Step","number"]],"Unit defaults",{group:"",autoRange:true,min:0,max:100,dtick:null});
+  table(model.exceptions,[["property","BV.property","text"],["group","Axis group","text"]],"Property exceptions",{property:"",group:""});
+ }
+ restore.onclick=()=>{model=api.defaults();draw();status.textContent="Defaults restored in draft — save to apply.";};
+ save.onclick=async()=>{
+  save.disabled=true;status.textContent="Saving…";
+  try{await api.save(model);if(current())status.textContent="Saved and applied to default charts.";}
+  catch(e){if(current())status.textContent=e.message||String(e);}
+  finally{save.disabled=false;}
+ };
+ draw();status.textContent="Exceptions select the axis group first. Unlisted units use automatic scaling.";
 }
 // Hermes energy-cost startup setting, separate from the reference-only drafts.
 function energyCostEditor(host,header){

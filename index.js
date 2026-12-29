@@ -17,6 +17,7 @@
  await require("./ui/tree.browser.js");
  await require("./ui/sf-tree.browser.js");
  await require("./core/metric-egress.browser.js");
+ await require("./tabs/chartgen3/chartgen3.v10.js");
  await require("./tabs/configuration.tab.js");
  await require("./vendor/loadJosh.js");
  await require("./tabs/sf-ffdb.tab.js");
@@ -28,9 +29,3 @@
  await require("./tabs/calibration/calibration.math.js");
  await require("./tabs/calibration/calibration.tab.js");
 }catch(e){document.getElementById("tabcontent").textContent=String(e);console.error(e);}})();
-
-
-
-
-
-
