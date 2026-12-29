@@ -20,6 +20,9 @@ devcon.innerHTML = `
     .dc-number-card:has(.ndd-controls:not([hidden])){width:270px;height:130px}
     .dc-number-card:has(.ndd-bounds:not([hidden])){width:300px;height:185px}
     .dc-number-card>button{position:absolute;top:3px;right:3px;padding:0 6px;font-size:12px;line-height:20px;z-index:1}
+    .dc-number-card > .dc-bounds-toggle{display:none;position:absolute;top:29px;right:6px;width:14px;height:14px;padding:0;margin:0;accent-color:var(--acc3);cursor:pointer;z-index:1}
+    .dc-number-card:has(.ndd-bounds) > .dc-bounds-toggle{display:block}
+    .dc-number-card:has(.ndd-bounds[hidden]) .ndd-cell{padding-right:26px}
     .dc-number-card .ndd-title{padding-right:22px}
     .dc-panel { display:flex; flex-direction:column; min-height:0; }
     .dc-panel h3 { margin:0 0 8px; }

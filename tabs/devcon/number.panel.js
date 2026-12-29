@@ -13,8 +13,11 @@ function toggle(mid,key){
  const value=PG.reading(mid,key);if(!Number.isFinite(value)&&typeof value!=="boolean")return;
  const card=document.createElement("div"),element=document.createElement("div"),button=document.createElement("button");
  card.className="dc-number-card";button.type="button";button.textContent="×";button.title="Close "+PG.label(mid,key);button.setAttribute("aria-label",button.title);
- card.append(element,button);host.append(card);layout();host.hidden=false;
- const inst=PG.create({element,descriptor:PG.defaultPanel(mid,key),onEdit:OBS_IO.request});
+ const bounds=document.createElement("input");bounds.type="checkbox";bounds.className="dc-bounds-toggle";
+ bounds.title="Show bounds editor";bounds.setAttribute("aria-label","Show bounds editor for "+PG.label(mid,key));
+ card.append(element,button,bounds);host.append(card);layout();host.hidden=false;
+ const inst=PG.create({element,descriptor:PG.defaultPanel(mid,key),onEdit:OBS_IO.request,showBounds:()=>bounds.checked});
+ bounds.onchange=()=>inst.refresh(mid);
  items.set(id(mid,key),{mid,key,inst,card});layout();button.onclick=()=>close(mid,key);IRIS_EE.emit("obs.panel.selection",{mid,key});
 }
 globalThis.OBS_NUMBER_PANELS=Object.freeze({toggle,has:(mid,key)=>items.has(id(mid,key))});

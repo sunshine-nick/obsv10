@@ -121,7 +121,7 @@
     if(typeof current==="boolean"?typeof value!=="boolean":!Number.isFinite(current)||!Number.isFinite(value))throw Error("Invalid or unavailable live value.");
     return {mid:field.mid,key:field.key,action,value,...(action==="override"?{active:true}:{})};
   }
-  function create({element,descriptor,onEdit,enabled=()=>true}) {
+  function create({element,descriptor,onEdit,enabled=()=>true,showBounds=()=>true}) {
     if(!element)throw Error("NDD engine needs an element");
     element.classList.add("ndd-box");
     let desc=descriptor||{title:"",items:[],design:{}};
@@ -151,7 +151,7 @@
               status.textContent="Enter ordered finite limits";return;
             }
           }
-          c.busy=true;c.attempted=true;status.textContent="Waiting for ACK";inst.refresh(field.mid);
+          c.busy=true;c.attempted=true;status.textContent=set?"Waiting for ACK":"Reading bounds…";inst.refresh(field.mid);
           try{
             const b=await onEdit(request);
             if(!alive||controls.get(index)!==c)return;
@@ -164,14 +164,22 @@
       }
       const allowed=typeof onEdit==="function"&&enabled()&&Number.isFinite(current)&&!c.busy;
       c.read.disabled=!allowed;c.apply.disabled=c.min.disabled=c.max.disabled=!allowed||!c.loaded;
-      if(allowed&&!c.attempted){c.attempted=true;Promise.resolve().then(()=>{if(alive&&controls.get(index)===c)void c.send(false);});}
+      if(allowed&&!c.attempted){c.attempted=true;Promise.resolve().then(()=>{if(alive&&controls.get(index)===c&&showBounds(field))void c.send(false);});}
     }
     function refreshControl(host,field,index){
       const mode=controlMode(field.mid,field.key),current=reading(field.mid,field.key),boolean=typeof current==="boolean";
       const available=boolean||Number.isFinite(current),active=propertyType(field.mid,field.key)==="a";
       let c=controls.get(index);
       host.hidden=!mode;host.classList.toggle("ndd-bounds",mode==="bounds");
-      if(mode==="bounds"){refreshBounds(host,field,index,current);return;}
+      if(mode==="bounds"){
+        if(!showBounds(field)){
+          host.hidden=true;
+          // Keep an in-flight request alive, but reread limits on reopening.
+          if(c?.mode==="bounds"&&!c.busy){c.loaded=false;c.attempted=false;}
+          return;
+        }
+        refreshBounds(host,field,index,current);return;
+      }
       if(!mode){host.replaceChildren();controls.delete(index);return;}
       if(!c||c.mode!==mode||c.boolean!==boolean){
         host.replaceChildren();

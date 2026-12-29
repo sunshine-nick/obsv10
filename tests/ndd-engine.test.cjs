@@ -125,3 +125,18 @@ test("Boolean values use a two-choice set/override editor",async()=>{
  assert.equal(requests[1].active,true);assert.equal(requests[1].value,false);
  inst.destroy();
 });
+
+test("Operations bounds editor starts collapsed, requests on expansion, and keeps reading live",async()=>{
+ const {PG,AL,EE,make}=load();AL.pid0.types={pv:"b"};
+ const el=make(),host=make();host.dataset.nddControl="0";el.controls=[host];
+ el.nodes=[{dataset:{nddReading:"0"},nextElementSibling:{}}];
+ let shown=false;const requests=[];
+ const inst=PG.create({element:el,descriptor:PG.defaultPanel("pid0","pv"),showBounds:()=>shown,onEdit:async r=>{requests.push(r);return {min:15,max:25};}});
+ await new Promise(setImmediate);assert.equal(host.hidden,true);assert.equal(requests.length,0);
+ shown=true;inst.refresh("pid0");await new Promise(setImmediate);assert.equal(host.hidden,false);assert.equal(requests.length,1);assert.equal(host.children[1].value,"15");
+ shown=false;inst.refresh("pid0");assert.equal(host.hidden,true);
+ AL.pid0.value.pv=26;AL.pid0.types.pv="x";EE.emit("obs.live.metric",{mid:"pid0"});
+ assert.equal(el.nodes[0].textContent,"26.00");assert.equal(el.nodes[0].dataset.type,"x");assert.equal(requests.length,1);
+ shown=true;inst.refresh("pid0");await new Promise(setImmediate);assert.equal(requests.length,2);
+ inst.destroy();
+});
