@@ -2,7 +2,7 @@ const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const vm=require("node:vm"),fs=require("node:fs"),path=require("node:path");
 const load=()=> {
- const handlers=new Map(),make=()=>({dataset:{},children:[],setAttribute(){},append(...nodes){this.children.push(...nodes);},add(node){this.children.push(node);},replaceChildren(...nodes){this.children=nodes;},classList:{add(){},toggle(){},contains(){return false;}},style:{setProperty(){}},querySelectorAll(selector){return selector==="[data-ndd-reading]"?(this.nodes||[]):selector==="[data-ndd-control]"?(this.controls||[]):[];}});
+ const handlers=new Map(),make=()=>({dataset:{},children:[],setAttribute(){},removeAttribute(){},append(...nodes){this.children.push(...nodes);},add(node){this.children.push(node);},replaceChildren(...nodes){this.children=nodes;},classList:{add(){},toggle(){},contains(){return false;}},style:{setProperty(){}},querySelectorAll(selector){return selector==="[data-ndd-reading]"?(this.nodes||[]):selector==="[data-ndd-control]"?(this.controls||[]):[];}});
  const AL={pid0:{dv_local:true,value:{pv:20.5,op:false},units:{pv:"deg C",op:"1"}},energy:{dv_local:true,value:1.234567,unit:"EUR"},series:{dv_local:true,value:{form:"series",count:2}},remote:{dv_local:false,value:123}};
  const EE={on(n,f){if(!handlers.has(n))handlers.set(n,new Set());handlers.get(n).add(f);},off(n,f){handlers.get(n)?.delete(f);},emit(n,v){for(const f of handlers.get(n)||[])f(v);}};
  const context={Option:function(text,value){this.text=text;this.value=value;},window:{},OBS_LIVE_RTDB:{AL},IRIS_EE:EE,document:{createElement:make,head:{appendChild(){}}},ResizeObserver:class{observe(){}disconnect(){}}};
@@ -114,16 +114,22 @@ test("bounded controls request authoritative limits and edit only after ACK",asy
  assert.equal(status.textContent,"Confirmed");assert.equal(AL.pid0.value.pv,20.5);
  inst.destroy();
 });
-test("Boolean values use a two-choice set/override editor",async()=>{
+test("Boolean toggle requests the opposite confirmed state in one click and can release override",async()=>{
  const {PG,AL,EE,make}=load();AL.pid0.types={op:"s"};
  const el=make(),host=make();host.dataset.nddControl="0";el.controls=[host];
- const requests=[];const inst=PG.create({element:el,descriptor:PG.defaultPanel("pid0","op"),onEdit:async r=>{requests.push(r);}});
- let [input,button]=host.children;assert.equal(input.children.length,2);assert.equal(button.textContent,"Set");
- input.value="true";button.onclick();await new Promise(setImmediate);assert.equal(requests[0].value,true);
+ const requests=[];let finish;
+ const inst=PG.create({element:el,descriptor:PG.defaultPanel("pid0","op"),onEdit:r=>{requests.push(r);return new Promise(resolve=>{finish=resolve;});}});
+ let [button]=host.children;assert.equal(host.children.length,2);assert.equal(button.textContent,"Toggle");assert.equal(button.dataset.state,"false");
+ button.onclick();assert.equal(requests[0].value,true);assert.equal(button.dataset.state,"false");assert.equal(button.disabled,true);
+ AL.pid0.value.op=true;EE.emit("obs.live.metric",{mid:"pid0"});assert.equal(button.dataset.state,"true");
+ finish(true);await new Promise(setImmediate);assert.equal(button.disabled,false);
  AL.pid0.types.op="o";EE.emit("obs.live.metric",{mid:"pid0"});
- [input,button]=host.children;assert.equal(button.textContent,"Override");input.value="false";button.onclick();await new Promise(setImmediate);
+ [button]=host.children;assert.equal(button.textContent,"Override");button.onclick();
  assert.equal(requests[1].active,true);assert.equal(requests[1].value,false);
- inst.destroy();
+ AL.pid0.types.op="a";AL.pid0.value.op=false;EE.emit("obs.live.metric",{mid:"pid0"});assert.equal(button.textContent,"Release");
+ finish(true);await new Promise(setImmediate);button.onclick();assert.equal(requests[2].active,false);
+ AL.pid0.types.op="o";EE.emit("obs.live.metric",{mid:"pid0"});finish(true);await new Promise(setImmediate);
+ assert.equal(button.textContent,"Override");inst.destroy();
 });
 
 test("Operations bounds editor starts collapsed, requests on expansion, and keeps reading live",async()=>{

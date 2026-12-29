@@ -40,6 +40,9 @@
     .ndd-controls input::-webkit-inner-spin-button{opacity:1}
     .ndd-controls button{cursor:pointer;white-space:nowrap}
     .ndd-controls button:disabled,.ndd-controls input:disabled,.ndd-controls select:disabled{opacity:.55;cursor:default}
+    .ndd-controls .ndd-bool-switch{display:inline-flex;align-items:center;gap:8px;justify-content:center}
+    .ndd-bool-switch[data-switch="true"]::before{content:"";display:inline-block;width:30px;height:16px;border-radius:12px;background:radial-gradient(circle at 8px center,#fff 5px,transparent 6px) #555;flex:none}
+    .ndd-bool-switch[data-switch="true"][data-state="true"]::before{background:radial-gradient(circle at 22px center,#fff 5px,transparent 6px) #c060ff}
     .ndd-controls button[data-active="true"]{border-color:#ff8c00;color:#ff8c00}
     .ndd-command-status{flex-basis:100%;font-size:.77em;line-height:1.15;white-space:normal;overflow-wrap:anywhere}
     .ndd-command-status:empty{display:none}
@@ -166,11 +169,41 @@
       c.read.disabled=!allowed;c.apply.disabled=c.min.disabled=c.max.disabled=!allowed||!c.loaded;
       if(allowed&&!c.attempted){c.attempted=true;Promise.resolve().then(()=>{if(alive&&controls.get(index)===c&&showBounds(field))void c.send(false);});}
     }
+    function refreshBoolean(host,field,index,mode,current,active){
+      let c=controls.get(index);
+      if(!c||c.mode!==mode||!c.boolean){
+        host.replaceChildren();
+        const apply=document.createElement("button"),status=document.createElement("span");
+        apply.type="button";apply.className="ndd-bool-switch";status.className="ndd-command-status";status.setAttribute("role","status");
+        host.append(apply,status);
+        c={mode,boolean:true,apply,status,busy:false};controls.set(index,c);
+        apply.onclick=async()=>{
+          if(c.busy||!enabled()||typeof onEdit!=="function")return;
+          const value=reading(field.mid,field.key),release=propertyType(field.mid,field.key)==="a";
+          if(typeof value!=="boolean")return;
+          try{
+            const request=editRequest(field,!value,!release);
+            c.busy=true;status.textContent="Waiting for ACK";inst.refresh(field.mid);
+            await onEdit(request);
+            if(!alive||controls.get(index)!==c)return;
+            status.textContent="Confirmed";
+          }catch(e){if(alive&&controls.get(index)===c)status.textContent=e.message||String(e);}
+          finally{c.busy=false;if(alive&&controls.get(index)===c)inst.refresh(field.mid);}
+        };
+      }
+      c.apply.disabled=typeof onEdit!=="function"||!enabled()||c.busy;
+      c.apply.textContent=active?"Release":mode==="set"?"Toggle":"Override";
+      c.apply.dataset.active=String(active);c.apply.dataset.switch=String(!active);c.apply.dataset.state=String(current);
+      c.apply.setAttribute("role",active?"button":"switch");
+      if(active)c.apply.removeAttribute("aria-checked");else c.apply.setAttribute("aria-checked",String(current));
+      c.apply.setAttribute("aria-label",(active?"Release override on ":mode==="set"?"Toggle ":"Override ")+label(field.mid,field.key));
+    }
     function refreshControl(host,field,index){
       const mode=controlMode(field.mid,field.key),current=reading(field.mid,field.key),boolean=typeof current==="boolean";
       const available=boolean||Number.isFinite(current),active=propertyType(field.mid,field.key)==="a";
       let c=controls.get(index);
       host.hidden=!mode;host.classList.toggle("ndd-bounds",mode==="bounds");
+      host.classList.toggle("ndd-boolean-controls",!!mode&&mode!=="bounds"&&boolean);
       if(mode==="bounds"){
         if(!showBounds(field)){
           host.hidden=true;
@@ -181,11 +214,11 @@
         refreshBounds(host,field,index,current);return;
       }
       if(!mode){host.replaceChildren();controls.delete(index);return;}
+      if(boolean){refreshBoolean(host,field,index,mode,current,active);return;}
       if(!c||c.mode!==mode||c.boolean!==boolean){
         host.replaceChildren();
-        const input=document.createElement(boolean?"select":"input");
-        if(boolean){input.add(new Option("false","false"));input.add(new Option("true","true"));}
-        else{input.type="number";input.step=field.precision===null?"any":String(10**-(field.precision??2));}
+        const input=document.createElement("input");
+        input.type="number";input.step=field.precision===null?"any":String(10**-(field.precision??2));
         input.setAttribute("aria-label","Requested "+label(field.mid,field.key));
         const apply=document.createElement("button"),status=document.createElement("span");
         apply.type="button";status.className="ndd-command-status";status.setAttribute("role","status");
@@ -195,9 +228,9 @@
         input.oninput=()=>{c.dirty=true;c.status.textContent="";};
         const send=async(enableOverride)=>{
           if(c.busy||!enabled()||typeof onEdit!=="function")return;
-          if(enableOverride&&!boolean&&(!input.value.trim()||!Number.isFinite(Number(input.value)))){status.textContent="Enter a valid number";return;}
+          if(enableOverride&&(!input.value.trim()||!Number.isFinite(Number(input.value)))){status.textContent="Enter a valid number";return;}
           try{
-            const request=editRequest(field,boolean?input.value==="true":Number(input.value),enableOverride);
+            const request=editRequest(field,Number(input.value),enableOverride);
             c.busy=true;status.textContent="Waiting for ACK";inst.refresh(field.mid);
             await onEdit(request);
             if(!alive||controls.get(index)!==c)return;
