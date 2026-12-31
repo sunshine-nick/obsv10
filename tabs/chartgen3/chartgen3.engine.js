@@ -35,7 +35,9 @@
       '<button class="cg3-btn" data-min="720">12h</button>'+
       '<button class="cg3-btn" data-min="1440">24h</button>'+
       '<button class="cg3-btn" data-min="4320">3d</button>'+
-      '<button class="cg3-btn" data-min="10080">7d</button>';
+      '<button class="cg3-btn" data-min="10080">7d</button>'+
+      '<button class="cg3-btn" data-min="43200">30d</button>'+
+      '<button class="cg3-btn" data-min="0">All</button>';
 
     if (!hideExtra) {
       html += 
@@ -52,7 +54,7 @@
 
       if (b.dataset.min) {
         const mins = Number(b.dataset.min);
-        if (mins > 0) inst.rescale(mins);
+        if (mins >= 0) inst.rescale(mins);
         return;
       }
 
@@ -159,9 +161,10 @@
   }
 
   function applyView(inst){
-    if (!inst || !inst.viewMins || inst.chartKind!=='timeseries') return;
+    if (!inst || inst.chartKind!=='timeseries') return;
     const endMs = inst.endMs || Date.now();
-    const r = mkRange(inst.viewMins, endMs);
+    const first=Math.min(...Object.values(inst.first).flatMap(rows=>Object.values(rows)));
+    const r = inst.viewMins===0?[Number.isFinite(first)&&first<endMs?first:endMs-60000,endMs]:mkRange(inst.viewMins,endMs);
     try {
       Plotly.relayout(inst.div, { xaxis: Object.assign({}, inst.layout.xaxis || {}, { type:"date", range:r, autorange:false, showline:true, ticks:"outside" }) });
     } catch {}
@@ -249,6 +252,9 @@
     inst.config = merge({displayModeBar:false,responsive:true}, desc.config);
     inst.map = Object.create(null);
     inst.last = Object.create(null);
+    inst.first = Object.create(null);
+    inst.clock = Object.create(null);
+    inst.historyHead = Object.create(null);
     inst.mids = Object.create(null);
     inst.bf = Object.create(null);
     inst.profiles = Object.create(null);
@@ -270,7 +276,9 @@
       }
       inst.map[mid] = inst.map[mid] || Object.create(null);
       inst.last[mid] = inst.last[mid] || Object.create(null);
+      inst.first[mid] = inst.first[mid] || Object.create(null);
       inst.map[mid][key] = binding.trace;
+      if(inst.data[binding.trace].type==="scatter"||inst.data[binding.trace].type==="scattergl")inst.data[binding.trace].connectgaps=false;
       inst.last[mid][key] = 0;
       inst.mids[mid] = 1;
     }
@@ -284,6 +292,12 @@
 
   function requestHistory(inst, mid){
     if (!inst.alive || inst._loading[mid]!=="waiting" || !AL[mid]?.dv_local) return;
+    // A FAST-only MID has no history response yet. Display its current
+    // value immediately rather than waiting forever for a non-existent pull.
+    const doc=AL[mid];
+    if(doc.blast===0&&!doc.history_nl?.older?.blast){
+      delete inst._loading[mid];onDrdy(inst,mid);return;
+    }
     inst._loading[mid]="requested";
     if(EE.emit(mid+".ghist")===false)inst._loading[mid]="waiting";
   }
@@ -303,7 +317,10 @@
     bind(mid+".d1rdy",()=>requestHistory(inst,mid));
     bind(mid+".ghrdy",payload=>{
       if(!inst.alive||inst._loading[mid]!=="requested")return;
-      onGhrdy(inst,mid,V10.historyRows(payload,Object.keys(inst.map[mid])));
+      const doc=AL[mid];
+      inst.historyHead[mid]=doc?.bhead;
+      inst.clock[mid]={period:V10.historyCadence(payload,mid),last:0,deltas:[]};
+      onGhrdy(inst,mid,V10.historyRows(payload,Object.keys(inst.map[mid]),mid));
       delete inst._loading[mid];onDrdy(inst,mid);
     });
     bind("obs.live.reset",()=>{if(inst.alive)inst.destroy();});
@@ -314,7 +331,7 @@
   }
 
   function onGhrdy(inst, mid, payload){
-    console.log("[ChartGen3] history received", { mid, payload });
+    // A pull replaces the trace, never appends overlapping B/A samples.
     const rows = Array.isArray(payload) ? payload : null;
     if (!rows || !inst.map[mid]) return;
 
@@ -334,8 +351,11 @@
 
       const times = t.x;
       const lx = times.length ? times[times.length - 1] : 0;
+      inst.last[mid][key]=0;
+      if(times.length)inst.first[mid][key]=times[0];else delete inst.first[mid][key];
       if (Number.isFinite(lx) && lx > 0) {
         inst.last[mid][key] = Math.floor(lx);
+        inst.clock[mid].last=Math.max(inst.clock[mid].last,lx);
         if (lx > endMs) endMs = lx;
       }
 
@@ -375,14 +395,30 @@
     }
     if (!inst.map[mid]) return;
 
-    const keys = V10.keys(mid);
-    if (!keys) return;
+    const doc=AL[mid];
+    if(!doc)return;
+    // Once a ring is full its head moves on every stored normal sample.
+    // Re-pull the LOCAL CORE history so fine samples age into the coarse
+    // view instead of accumulating forever as live Plotly points.
+    if(doc.bwrap&&inst.historyHead[mid]!==doc.bhead){
+      inst._loading[mid]="waiting";requestHistory(inst,mid);return;
+    }
+    const keys = Object.keys(inst.map[mid]);
 
     const idxs = [];
     const xs = [];
     const ys = [];
 
-    const nowMs = AL[mid].last_ts < 1e11 ? AL[mid].last_ts*1000 : AL[mid].last_ts;
+    const nowMs=V10.timeMs(doc.last_ts);
+    if(!Number.isFinite(nowMs))return;
+    const clock=inst.clock[mid]||(inst.clock[mid]={period:0,last:0,deltas:[]});
+    const delta=clock.last?nowMs-clock.last:0;
+    const gap=delta>0&&clock.period>0&&delta>clock.period*1.75;
+    if(delta>0){
+      clock.deltas.push(delta);if(clock.deltas.length>8)clock.deltas.shift();
+      const observed=V10.cadence(clock.deltas);if(observed)clock.period=observed;
+      clock.last=nowMs;
+    }else if(!clock.last)clock.last=nowMs;
     
     if (!inst.endMs || nowMs > inst.endMs) inst.endMs = nowMs;
 
@@ -393,17 +429,20 @@
 
       if (inst.bf[mid] && inst.bf[mid][key]) continue;
 
-      const v = V10.value(mid,key);
-      if (!Number.isFinite(v)) continue;
+      const raw=V10.value(mid,key);
+      const v=Number.isFinite(raw)?raw:null;
 
       const lastTs = inst.last[mid] && inst.last[mid][key];
       if (Number.isFinite(lastTs) && nowMs <= lastTs) continue;
 
       inst.last[mid][key] = nowMs;
+      if(!Number.isFinite(inst.first[mid][key]))inst.first[mid][key]=nowMs;
 
       idxs.push(idx);
-      xs.push([nowMs]); 
-      ys.push([v]);
+      const trace=inst.data[idx],line=trace.type==="scatter"||trace.type==="scattergl";
+      if(gap&&line&&lastTs>0&&v!==null){
+        xs.push([lastTs+(nowMs-lastTs)/2,nowMs]);ys.push([null,v]);
+      }else{xs.push([nowMs]);ys.push([v]);}
     }
 
     if (!idxs.length && !inst._liveSkipped) {
@@ -476,7 +515,7 @@
       },
       rescale: function(mins){
         if (!this.alive||this.chartKind!=='timeseries') return;
-        this.viewMins = Number(mins || 60) * 60 * 1000;
+        this.viewMins = Number(mins ?? 60) * 60 * 1000;
         applyView(this);
         redraw_barfix_all(this);
       },

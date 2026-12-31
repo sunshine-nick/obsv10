@@ -19,7 +19,7 @@ assert.deepEqual(copy(desc.data.map(d=>d.type)),['bar','scatter','scatter','bar'
 assert.equal(desc.data[0].yaxis,desc.data[3].yaxis);assert.notEqual(desc.data[0].yaxis,desc.data[2].yaxis);assert.deepEqual(copy(desc.layout.yaxis.tickvals),[0,1]);assert.equal(desc.data[0].width,10000);
 assert.equal(desc.data[0].mode,undefined);
 const raw=[{name:'value',x:[t,t+10000,t+20000,t+30000],y:[{op:true,pv:20},{op:false,pv:21},{op:null,pv:22},{op:'false',pv:23}]}];
-assert.deepEqual(copy(V.historyRows(raw,['op','pv'])),[{name:'op',x:[t,t+10000],y:[1,0]},{name:'pv',x:[t,t+10000,t+20000,t+30000],y:[20,21,22,23]}]);
+assert.deepEqual(copy(V.historyRows(raw,['op','pv'])),[{name:'op',x:[t,t+10000,t+20000,t+30000],y:[1,0,null,null]},{name:'pv',x:[t,t+10000,t+20000,t+30000],y:[20,21,22,23]}]);
 assert.deepEqual(copy(V.historyRows([{name:'value',x:[t,t+1000],y:[true,false]}],['value'])[0].y),[1,0]);
 assert.equal(AL.pid0.value.op,false);assert.equal(AL.valve0.value,false);
 (async()=>{

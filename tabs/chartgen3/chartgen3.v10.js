@@ -101,11 +101,50 @@
  function rawValue(mid,key){const v=AL[mid]?.value;return v!==null&&typeof v==='object'?v[key]:key==='value'?v:undefined;}
  function value(mid,key){return plotValue(rawValue(mid,key));}
  function isBoolean(mid,key){return typeof rawValue(mid,key)==='boolean';}
- function historyRows(traces,keys){
-  const trace=traces?.find(t=>t.name==='value');
+ // The CORE pull is chronological: B strictly before A, then A.
+ // The existing ring header identifies the split without inventing timestamps.
+ const timeMs=t=>Number.isFinite(t)?(t<1e11?t*1000:t):NaN;
+ function cadence(deltas){
+  const valid=deltas.filter(d=>Number.isFinite(d)&&d>0).sort((a,b)=>a-b);
+  if(valid.length<3)return 0;
+  const median=valid[Math.floor(valid.length/2)];
+  // A linear MID can be irregular (e.g. COS). Only infer a missing
+  // interval when a clear regular cadence is present.
+  return valid.filter(d=>Math.abs(d-median)<=median*.2).length>=Math.ceil(valid.length*.6)?median:0;
+ }
+ function timeline(traces,mid){
+  const trace=traces?.find(t=>t.name==='value'),doc=AL[mid];
+  const points=[];let last=-Infinity;
+  for(let i=0;i<(trace?.x?.length||0);i++){
+   const t=timeMs(trace.x[i]);if(!Number.isFinite(t)||t<=last)continue;
+   points.push({t,v:trace.y?.[i]});last=t;
+  }
+  const coarse=doc?.history_nl?.interval_ms||0;
+  const split=coarse?Math.max(0,points.length-(doc.blast||0)):0;
+  const recent=points.slice(split),deltas=recent.slice(1).map((p,i)=>p.t-recent[i].t);
+  return {points,split,coarse,period:cadence(deltas)};
+ }
+ function historyCadence(traces,mid){return timeline(traces,mid).period;}
+ function historyRows(traces,keys,mid){
+  const {points,split,coarse,period}=timeline(traces,mid);
   return keys.map(name=>{
-   const points=(trace?.x||[]).map((t,i)=>{const v=trace.y[i];return {t,v:plotValue(v!==null&&typeof v==='object'?v[name]:name==='value'?v:undefined)};}).filter(p=>Number.isFinite(p.t)&&Number.isFinite(p.v)).map(p=>({t:p.t<1e11?p.t*1000:p.t,v:p.v}));
-   return {name,x:points.map(p=>p.t),y:points.map(p=>p.v)};
+   const x=[],y=[];
+   for(let i=0;i<points.length;i++){
+    const {t,v}=points[i],raw=v!==null&&typeof v==='object'?v[name]:name==='value'?v:undefined;
+    const value=plotValue(raw);
+    if(i){
+     const dt=t-points[i-1].t;
+     // A coarse-to-fine transition is NOT itself a gap. Use the
+     // coarse bucket interval on the boundary and within B.
+     const expected=i<=split&&split>0?coarse:period;
+     if(expected>0&&dt>expected*1.75&&y.at(-1)!==null&&Number.isFinite(value)){
+      x.push(points[i-1].t+dt/2);y.push(null);
+     }
+    }
+    // A real null or an omitted historical property breaks a line.
+    x.push(t);y.push(Number.isFinite(value)?value:null);
+   }
+   return {name,x,y};
   });
  }
  function bvType(mid){
@@ -132,7 +171,7 @@
   const settings=policy.units.find(r=>r.group===group);
   return {...generic,...settings,group,unit};
  }
- return {AL,EE,keys,value,isBoolean,seriesData,timebase,bvType,chartMode,axisDefaults,historyRows,label,db};
+ return {AL,EE,keys,value,isBoolean,seriesData,timebase,bvType,chartMode,axisDefaults,historyRows,historyCadence,cadence,timeMs,label,db};
  };
  NX.chartV10=NX.createChartV10({AL:OBS_LIVE_RTDB.AL,EE:IRIS_EE,db:{list:prefix=>client().list(prefix),get:id=>client().get(id),put:async(id,doc)=>{await client().put(id,doc);return doc;}}});
 })();
