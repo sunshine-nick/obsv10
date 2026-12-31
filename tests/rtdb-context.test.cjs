@@ -1,20 +1,40 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 (async()=>{
 const CORE_RTDB=await import('../../corev10/CORE/rtdb.js');
-let ingest;const events=[],sent=[],handlers=new Map();
-const sandbox={console,CORE_RTDB,IRIS_EE:{on(n,f){if(!handlers.has(n))handlers.set(n,new Set());handlers.get(n).add(f);},off(n,f){handlers.get(n)?.delete(f);},emit(n,v){events.push([n,v]);for(const f of handlers.get(n)||[])f(v);return true;}},OBS_WS:{subscribe:f=>ingest=f,send:v=>sent.push(JSON.parse(v)),state:()=>({url:'ws://test/'})},CORE_CONNECTION:{primary:()=>null},CORE_FFDB:{open:()=>({get:async()=>null})}};
+let ingest;const events=[],sent=[],handlers=new Map(),reads=[];
+let layout={history_size:12,history_recent_size:4,history_aggregate_ms:3000};
+const sandbox={console,CORE_RTDB,IRIS_EE:{on(n,f){if(!handlers.has(n))handlers.set(n,new Set());handlers.get(n).add(f);},off(n,f){handlers.get(n)?.delete(f);},emit(n,v){events.push([n,v]);for(const f of handlers.get(n)||[])f(v);return true;}},OBS_WS:{subscribe:f=>ingest=f,send:v=>sent.push(JSON.parse(v)),state:()=>({url:'ws://test/'})},CORE_CONNECTION:{primary:()=>null},CORE_FFDB:{open:()=>({get:async id=>{reads.push(id);return id===CORE_RTDB.HISTORY_LAYOUT_ID?layout:null;}})}};
 vm.createContext(sandbox);vm.runInContext(fs.readFileSync(path.join(__dirname,'../core/live-rtdb.browser.js'),'utf8'),sandbox);
 const temp=sandbox.OBS_RTDB_CONTEXT.create(()=>{},()=>null,'temp.');
 const message=(val,ts)=>({kind:'message',message:{event:'metric',cid:'ABC123',metrics:{mid:'temp',ts,unit:'C',value:val}}});
 ingest({kind:'state',state:'connected'});assert.equal(sent[0].event,'rtdb.reload');
 ingest(message(21,1000));temp.receive(message(17,1000));await new Promise(setImmediate);
 assert.equal(sandbox.OBS_LIVE_RTDB.AL.temp.value,21);
+assert.equal(sandbox.OBS_LIVE_RTDB.AL.temp.bsize,12);
 assert.equal(temp.AL.temp.value,17);
 const n=events.length;temp.receive(message(18,2000));assert(events.slice(n).every(e=>e[0].startsWith('temp.')));
 temp.clear();assert.equal(temp.AL.temp,undefined);assert.equal(sandbox.OBS_LIVE_RTDB.AL.temp.value,21);
 const dryad=sandbox.OBS_RTDB_CONTEXT.create(()=>{},null,'dryad.');
 dryad.receive(message(16,1000));await new Promise(setImmediate);assert.equal(dryad.AL.temp.value,16);
 dryad.clear();assert.equal(dryad.AL.temp,undefined);dryad.close();
-console.log('PASS: independent primary and temporary RTDB contexts');
+const metric=(mid,ts,l=0)=>({kind:'message',message:{event:'metric',cid:'ABC123',l,fast:0,metrics:{mid,ts,unit:'C',value:ts}}});
+ingest(metric('flow',1000));ingest(metric('other',1000));await new Promise(setImmediate);
+assert.equal(reads.filter(id=>id===CORE_RTDB.HISTORY_LAYOUT_ID).length,1);
+assert.equal(sandbox.OBS_LIVE_RTDB.AL.flow.history_nl.interval_ms,3000);
+assert.equal(sandbox.OBS_LIVE_RTDB.AL.other.bsize,4);
+ingest(metric('flow',2000));await new Promise(setImmediate);
+assert.equal(reads.filter(id=>id==='/RTDB/flow').length,1);
+ingest({kind:'state',state:'retrying'});layout={history_size:9,history_recent_size:3,history_aggregate_ms:5000};
+ingest({kind:'state',state:'connected'});ingest(metric('flow',3000));await new Promise(setImmediate);
+assert.equal(reads.filter(id=>id===CORE_RTDB.HISTORY_LAYOUT_ID).length,2);
+assert.equal(sandbox.OBS_LIVE_RTDB.AL.flow.history_nl.interval_ms,5000);
+assert.equal(sandbox.OBS_LIVE_RTDB.AL.flow.bsize,3);
+let tempReads=0;const separate=sandbox.OBS_RTDB_CONTEXT.create(()=>{},()=>null,'other.',()=>{tempReads++;return {history_size:20,history_recent_size:10,history_aggregate_ms:7000};});
+separate.receive(metric('flow',1000));separate.receive(metric('other',2000));await new Promise(setImmediate);
+assert.equal(tempReads,1);assert.equal(separate.AL.flow.bsize,10);assert.equal(separate.AL.flow.history_nl.interval_ms,7000);
+assert.equal(sandbox.OBS_LIVE_RTDB.AL.flow.bsize,3);
+separate.close();
+console.log('PASS: independent primary and temporary RTDB contexts, layout cached once per connection and refreshed on reconnect');
 
 })().catch(e=>{console.error(e);process.exitCode=1;});
+

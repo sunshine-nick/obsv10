@@ -22,7 +22,7 @@ let handler,filterHandler,actions,refresh,root="ws://root/",tick;
 const rows=Array.from({length:4},(_,i)=>({key:"s"+i,name:"Server "+i,type:"HERMES",online:true,target:{url:"ws://server"+i+"/",mode:"hermes"}}));
 (async()=>{
 const CORE_RTDB=await import('../../corev10/CORE/rtdb.js');
-const writes=[];const sandbox={console,URL,CORE_RTDB,WebSocket:Socket,CORE_METRIC_EGRESS:{get:async()=>({defaults:{parent:true,sparse:false},rows:[{mid:"temp0",parent:false,sparse:false}]}),set:async(url,rows)=>{writes.push({url,rows});return {defaults:{parent:true,sparse:false},rows:rows.map(r=>({...r,parent:false}))};}},ResizeObserver:class{observe(){}},document:{createElement:t=>new Node(t),createDocumentFragment:()=>new Node()},inittab:()=>panel,
+const writes=[];const sandbox={console,URL,CORE_RTDB,OBS_RTDB_TREE:{create:()=>({destroy(){},reset(){},redraw(){},metric(){},refreshSelection(){}})},WebSocket:Socket,CORE_METRIC_EGRESS:{get:async()=>({defaults:{parent:true,sparse:false},rows:[{mid:"temp0",parent:false,sparse:false}]}),set:async(url,rows)=>{writes.push({url,rows});return {defaults:{parent:true,sparse:false},rows:rows.map(r=>({...r,parent:false}))};}},ResizeObserver:class{observe(){}},document:{createElement:t=>new Node(t),createDocumentFragment:()=>new Node()},inittab:()=>panel,
  IRIS_EE:{on:(n,f)=>h.set(n,f),off(n,f){if(h.get(n)===f)h.delete(n);},emit:(n,p)=>{if(queueWake&&n==="obs.sf.rtdb.packet"){wakes.push(()=>h.get(n)?.(p));return true;}h.get(n)?.(p);return true;},every:(n,ms,f)=>tick=f},
  OBS_WS:{subscribe(){}},SF_TREE:{createInventory:()=>()=>({rootURL:root,rows}),create:o=>{actions=o.actions;handler=o.actions[0].handler;filterHandler=o.actions.find(a=>a.id==="sparse-egress").handler;return{render(){}};}},
  CORE_CONNECTION:{subscribe:f=>refresh=f},CORE_FFDB_TRANSPORT:{create:(url,o)=>{requests.push({url,shared:o.shared});return{get:async()=>null};}},addEventListener(){}};
@@ -65,3 +65,4 @@ assert.equal(dryadView.querySelector(".state").textContent,"Live · current valu
 assert.equal(requests.length,before);root="ws://other/";refresh();assert(sockets.every(s=>s.closed));assert.equal(panel.querySelector(".panels").children.length,0);
 console.log("PASS: three-panel limit, inline sparse-only edits, same-socket history adapter, independent close and root disposal");
 })().catch(e=>{console.error(e);process.exitCode=1;});
+

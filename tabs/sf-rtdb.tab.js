@@ -130,7 +130,7 @@ function choose(row){
   if(event==="obs.live.metric"&&data.kind==="bv"){
    const id=idFor(p,data.mid);if(!sources.has(id)&&[...selection.values()].some(b=>b.mid===id))chartDirty=true;AL[id]=p.context.AL[data.mid];sources.set(id,{panel:p,mid:data.mid});
   }
- },row.target.mode==="dryad"?null:mid=>p.history.get("/RTDB/"+mid),"obs.sf.rtdb."+p.id+".");
+ },row.target.mode==="dryad"?null:mid=>p.history.get("/RTDB/"+mid),"obs.sf.rtdb."+p.id+".",row.target.mode==="dryad"?null:()=>p.history.get(CORE_RTDB.HISTORY_LAYOUT_ID));
  p.element.querySelector("h3").textContent=p.name;p.element.querySelector("h3").title=p.name;
  p.element.querySelector(".close").onclick=()=>close(p);
  p.tree=OBS_RTDB_TREE.create({host:p.list,context:p.context,heading:false,selectionLabel:"Plot",
@@ -225,4 +225,5 @@ globalThis.OBS_SF_RTDB_CONNECTIONS=Object.freeze({get:url=>active.get(canonical(
 CORE_CONNECTION.subscribe(refresh);refresh();
 window.addEventListener("pagehide",()=>{for(const p of [...active.values()])close(p);inst?.destroy();},{once:true});
 })();
+
 
