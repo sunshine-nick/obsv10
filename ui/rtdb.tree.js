@@ -22,11 +22,11 @@
       .dc-rtdb-scroll summary:hover { color:#ffae72; }
       .dc-rtdb-children { border-left:1px solid var(--border); margin-left:5px; padding-left:3px; }
       .dc-rtdb-leaf, .dc-rtdb-doc.semantic.profile { display:grid;
-        grid-template-columns:13px 3ch minmax(max-content,1fr) auto max-content; column-gap:6px;
+        grid-template-columns:13px 4ch minmax(max-content,1fr) auto max-content; column-gap:6px;
         align-items:center; white-space:nowrap; min-width:0; margin:0; }
-      .dc-rtdb-doc.semantic.profile { grid-template-columns:13px 3ch minmax(max-content,1fr) max-content; }
+      .dc-rtdb-doc.semantic.profile { grid-template-columns:13px 4ch minmax(max-content,1fr) max-content; }
       .dc-rtdb-key { color:#ffae72; }
-      .dc-rtdb-flag { display:inline-block; width:3ch; min-width:3ch; color:var(--text); white-space:pre; }
+      .dc-rtdb-flag { display:inline-block; width:4ch; min-width:4ch; color:var(--text); white-space:pre; }
       .dc-rtdb-scroll summary > .dc-rtdb-flag { margin-right:6px; }
       .dc-rtdb-value { color:var(--text); font-variant-numeric:tabular-nums; text-align:right; }
       .dc-rtdb-value[data-panel]{cursor:pointer}
@@ -105,6 +105,7 @@
   };
 
   const aggregationNames={a:"Average",l:"Last",s:"Sum",n:"Omit from older history"};
+  const directionNames={i:"Input",o:"Output","-":"No assigned direction"};
   const operationalNames={d:"Display only",s:"Settable",o:"Override available",a:"Override active",b:"Bounded",x:"Out of bounds",e:"Error"};
   // The buffer mode is taken from the actual ring, not the most recent
   // FAST packet. Each other position describes the current property metadata.
@@ -113,7 +114,7 @@
     const nonlinear=!!doc?.history_nl,known=Number.isInteger(doc?.bsize)&&doc.bsize>0;
     const mode=known?(nonlinear?"N":"L"):" ";
     let label=known?(nonlinear?"Non-linear: A "+doc.bsize+" · B "+doc.history_nl.older.bsize+" · interval "+doc.history_nl.interval_ms/1000+" s":"Linear: "+doc.bsize+" samples"):"Buffer unavailable";
-    let code=mode+"  ";
+    let code=mode+"   ";
     if(property!==null){
       const value=doc?.value,compound=doc?.native_bv&&value!==null&&typeof value==="object"&&!Array.isArray(value);
       const keys=compound?Object.keys(value):["value"];
@@ -124,8 +125,9 @@
       const accumulator=doc?.history_nl?.accumulator?.[key];
       const a=aggregationNames[specified]?specified:(v==null?(accumulator?.[0]==="l"?"l":"a"):typeof v==="number"?"a":"l");
       const t=doc?.types?.[key]||"d";
-      code=mode+a+t;
-      label+=" · "+aggregationNames[a]+(known&&!nonlinear?" (linear history unchanged)":"")+" · "+(operationalNames[t]||t);
+      const direction=doc?.directions?.[key]||"i";
+      code=mode+a+t+direction;
+      label+=" · "+aggregationNames[a]+(known&&!nonlinear?" (linear history unchanged)":"")+" · "+(operationalNames[t]||t)+" · "+(directionNames[direction]||direction);
     }
     if(flag.textContent!==code)flag.textContent=code;
     if(flag.title!==label)flag.title=label;
